@@ -13,6 +13,8 @@ import {
   Settings,
   Anvil,
   X,
+  Users,
+  RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +23,8 @@ const NAV = [
   { href: "/products", label: "Products", icon: Package },
   { href: "/inventory", label: "Inventory", icon: Warehouse },
   { href: "/orders", label: "Orders", icon: ShoppingCart },
+  { href: "/customers", label: "Customers", icon: Users },
+  { href: "/returns", label: "Returns", icon: RotateCcw },
   { href: "/payments", label: "Payments", icon: CreditCard },
   { href: "/fulfillment", label: "Fulfillment", icon: Truck },
   { href: "/audit", label: "Audit", icon: ScrollText },
