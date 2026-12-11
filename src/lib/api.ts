@@ -35,6 +35,15 @@ export class ApiError extends Error {
   }
 }
 
+/** Drop local session and bounce to login when the kernel rejects the token. */
+function handleUnauthorized() {
+  if (typeof window === "undefined") return;
+  clearSession();
+  if (window.location.pathname !== "/") {
+    window.location.replace("/");
+  }
+}
+
 export async function api<T>(
   path: string,
   opts: RequestInit & { token?: string } = {},
@@ -47,7 +56,18 @@ export async function api<T>(
   const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401) handleUnauthorized();
     throw new ApiError(res.status, data.error ?? res.statusText);
   }
   return data as T;
+}
+
+/** Confirm stored token still works against the live kernel. */
+export async function validateSession(s: Session): Promise<boolean> {
+  try {
+    await api("/v1/auth/me", { token: s.token });
+    return true;
+  } catch {
+    return false;
+  }
 }

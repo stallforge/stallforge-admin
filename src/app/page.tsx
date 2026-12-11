@@ -7,7 +7,14 @@ import { useGSAP } from "@gsap/react";
 import { Anvil } from "lucide-react";
 import { BackgroundBeams } from "@/components/ui/BackgroundBeams";
 import { Button } from "@/components/ui/Button";
-import { api, loadSession, saveSession, type Session } from "@/lib/api";
+import {
+  api,
+  clearSession,
+  loadSession,
+  saveSession,
+  validateSession,
+  type Session,
+} from "@/lib/api";
 
 gsap.registerPlugin(useGSAP);
 
@@ -22,7 +29,12 @@ export default function LoginPage() {
 
   useEffect(() => {
     setMounted(true);
-    if (loadSession()) router.replace("/overview");
+    const s = loadSession();
+    if (!s) return;
+    void validateSession(s).then((ok) => {
+      if (ok) router.replace("/overview");
+      else clearSession();
+    });
   }, [router]);
 
   useGSAP(
