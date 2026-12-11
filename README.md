@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# StallForge Admin
 
-## Getting Started
+**Decoupled fullscreen admin plugin** for the StallForge commerce kernel.
 
-First, run the development server:
+Medusa/Vendure ship admins that are hard to fully own; this app is a **separate repo** so you can restyle, fork, and extend without fighting the kernel.
+
+## Gaps this closes (vs prior embedded admin)
+
+| Missing before | Now |
+|----------------|-----|
+| Sidebar / IA | Overview · Products · Inventory · Orders · Payments · Fulfillment · Audit · Settings |
+| Fullscreen | `h-dvh` shell, no max-width trim |
+| Product CRUD | Add product + variant + stock |
+| Order detail | Lines, tax, pay / fulfill / cancel |
+| Payments / Fulfillment desks | Dedicated queues |
+| Settings | Health, OpenAPI, register user, persist |
+| Separate repo | `stallforge/stallforge-admin` |
+
+Still kernel-limited (not admin bugs): customers, returns, multi-warehouse stock GET, promotions, regions — need API first.
+
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+source "$HOME/.cargo/env"
+
+# Terminal 1 — kernel (from stallforge-rust-docs or stallforge clone)
+cd /path/to/stallforge
+STALLFORGE_SECRET_KEY=dev STALLFORGE_ENV=development cargo run -p stallforge
+
+# Terminal 2 — this admin
+cp -n .env.local.example .env.local
+pnpm install
+pnpm dev --port 3001
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3001 — `owner@stallforge.dev` / `owner-change-me`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Env
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+NEXT_PUBLIC_STALLFORGE_API=http://127.0.0.1:8080
+```
