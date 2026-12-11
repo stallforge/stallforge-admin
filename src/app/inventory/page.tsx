@@ -8,10 +8,16 @@ import { Button } from "@/components/ui/Button";
 import { api, loadSession } from "@/lib/api";
 
 type Variant = { id: string; product_id: string; size: string; colour: string };
+type StockRow = {
+  id: string;
+  location: string;
+  variant_id: string;
+  qty: number;
+};
 
-/** Inventory view — stock is set via API; we show variants + editable stock form. */
 export default function InventoryPage() {
   const [variants, setVariants] = useState<Variant[]>([]);
+  const [stock, setStock] = useState<StockRow[]>([]);
   const [location, setLocation] = useState("store-1");
   const [variantId, setVariantId] = useState("");
   const [qty, setQty] = useState("20");
@@ -19,9 +25,21 @@ export default function InventoryPage() {
   const [err, setErr] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
+    const s = loadSession();
+    if (!s) return;
     const cat = await api<{ variants: Variant[] }>("/v1/catalog");
     setVariants(cat.variants);
     if (!variantId && cat.variants[0]) setVariantId(cat.variants[0].id);
+    const res = await api<{ stock: { location: string; variant_id: string; qty: number }[] }>(
+      "/v1/stock",
+      { token: s.token },
+    );
+    setStock(
+      res.stock.map((r) => ({
+        ...r,
+        id: `${r.location}:${r.variant_id}`,
+      })),
+    );
   }, [variantId]);
 
   useEffect(() => {
@@ -44,22 +62,37 @@ export default function InventoryPage() {
       });
       setMsg(`Set ${variantId} @ ${location} = ${qty}`);
       setErr(null);
+      await refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "stock update failed");
     }
   }
 
-  const columns: Column<Variant>[] = [
-    { key: "id", header: "Variant", cell: (r) => <span className="font-mono text-xs">{r.id}</span> },
-    { key: "product", header: "Product", cell: (r) => r.product_id },
+  const columns: Column<StockRow>[] = [
+    { key: "loc", header: "Location", cell: (r) => r.location },
+    {
+      key: "vid",
+      header: "Variant",
+      cell: (r) => <span className="font-mono text-xs">{r.variant_id}</span>,
+    },
     {
       key: "opts",
       header: "Options",
-      cell: (r) => (
-        <span className="text-[var(--sf-muted)]">
-          {r.size} / {r.colour}
-        </span>
-      ),
+      cell: (r) => {
+        const v = variants.find((x) => x.id === r.variant_id);
+        return v ? (
+          <span className="text-[var(--sf-muted)]">
+            {v.size} / {v.colour}
+          </span>
+        ) : (
+          "—"
+        );
+      },
+    },
+    {
+      key: "qty",
+      header: "Qty",
+      cell: (r) => <span className="font-semibold tabular-nums">{r.qty}</span>,
     },
     {
       key: "act",
@@ -70,10 +103,12 @@ export default function InventoryPage() {
           variant="ghost"
           className="text-xs"
           onClick={() => {
-            setVariantId(r.id);
+            setLocation(r.location);
+            setVariantId(r.variant_id);
+            setQty(String(r.qty));
           }}
         >
-          Select
+          Edit
         </Button>
       ),
     },
@@ -82,7 +117,7 @@ export default function InventoryPage() {
   return (
     <AppShell
       title="Inventory"
-      subtitle="Per-location stock — set quantities for warehouse / store nodes"
+      subtitle="Per-location stock — live GET /v1/stock + set quantities"
     >
       <PageBody>
         {(msg || err) && (
@@ -129,12 +164,11 @@ export default function InventoryPage() {
             />
           </label>
           <Button type="submit">Update stock</Button>
+          <Button type="button" variant="outline" onClick={() => void refresh()}>
+            Refresh
+          </Button>
         </form>
-        <DataTable columns={columns} rows={variants} empty="No variants" />
-        <p className="mt-4 text-xs text-[var(--sf-muted)]">
-          Note: live per-location qty listing is not yet a dedicated API — use Update stock to write
-          rows. Shortcut until GET /v1/stock lands.
-        </p>
+        <DataTable columns={columns} rows={stock} empty="No stock rows yet" />
       </PageBody>
     </AppShell>
   );
