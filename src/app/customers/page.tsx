@@ -2,9 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageBody } from "@/components/ui/PageBody";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { Button } from "@/components/ui/Button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/Notice";
+import { PageBody } from "@/components/ui/PageBody";
 import { api, loadSession } from "@/lib/api";
 
 type Customer = { id: string; email: string; name: string };
@@ -56,38 +60,35 @@ export default function CustomersPage() {
   return (
     <AppShell title="Customers" subtitle="Shoppers linked to orders">
       <PageBody>
-        {(msg || err) && (
-          <p
-            className={`mb-4 text-sm ${err ? "text-[var(--sf-danger)]" : "text-[var(--sf-accent-hot)]"}`}
-          >
-            {err ?? msg}
-          </p>
-        )}
-        <form
-          onSubmit={onCreate}
-          className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-5"
-        >
-          <label className="text-xs text-[var(--sf-muted)]">
-            Name
-            <input
-              className="mt-1 block w-48 rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3 py-2 text-sm"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </label>
-          <label className="text-xs text-[var(--sf-muted)]">
-            Email
-            <input
-              type="email"
-              className="mt-1 block w-56 rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3 py-2 text-sm"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </label>
-          <Button type="submit">Add customer</Button>
-        </form>
+        <Notice err={err} msg={msg} />
+        <Card className="mb-6">
+          <CardContent>
+            <form onSubmit={onCreate}>
+              <FieldGroup className="flex flex-row flex-wrap items-end gap-3">
+                <Field className="w-48">
+                  <FieldLabel htmlFor="name">Name</FieldLabel>
+                  <Input
+                    id="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                  />
+                </Field>
+                <Field className="w-56">
+                  <FieldLabel htmlFor="email">Email</FieldLabel>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </Field>
+                <Button type="submit">Add customer</Button>
+              </FieldGroup>
+            </form>
+          </CardContent>
+        </Card>
         <DataTable columns={columns} rows={rows} empty="No customers yet" />
       </PageBody>
     </AppShell>

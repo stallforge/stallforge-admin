@@ -2,10 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageBody } from "@/components/ui/PageBody";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+import { PageBody } from "@/components/ui/PageBody";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { api, loadSession } from "@/lib/api";
 import { money } from "@/lib/utils";
 
@@ -53,7 +61,7 @@ export default function PaymentsPage() {
   const columns: Column<Order>[] = [
     { key: "id", header: "Order", cell: (r) => <span className="font-mono text-xs">{r.id}</span> },
     { key: "loc", header: "Location", cell: (r) => r.location },
-    { key: "state", header: "State", cell: (r) => <Badge>{r.state}</Badge> },
+    { key: "state", header: "State", cell: (r) => <StatusBadge>{r.state}</StatusBadge> },
     { key: "total", header: "Amount", cell: (r) => money(r.total_minor) },
     {
       key: "act",
@@ -61,11 +69,11 @@ export default function PaymentsPage() {
       className: "text-right",
       cell: (r) =>
         r.state === "Placed" ? (
-          <Button className="text-xs" onClick={() => void capture(r.id)}>
+          <Button type="button" size="sm" onClick={() => void capture(r.id)}>
             Capture
           </Button>
         ) : (
-          <span className="text-xs text-[var(--sf-success)]">Settled</span>
+          <Badge variant="secondary">Settled</Badge>
         ),
     },
   ];
@@ -76,37 +84,33 @@ export default function PaymentsPage() {
       subtitle="Manual provider — initiate, approve, authorize + capture"
     >
       <PageBody>
-        {(msg || err) && (
-          <p
-            className={`mb-4 text-sm ${err ? "text-[var(--sf-danger)]" : "text-[var(--sf-accent-hot)]"}`}
-          >
-            {err ?? msg}
-          </p>
-        )}
+        <Notice err={err} msg={msg} />
         <div className="mb-6 grid gap-4 md:grid-cols-3">
-          <div className="rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-5">
-            <p className="text-[10px] tracking-wider text-[var(--sf-muted)] uppercase">
-              Provider
-            </p>
-            <p className="mt-2 text-lg font-medium">pp_manual</p>
-            <p className="mt-1 text-xs text-[var(--sf-muted)]">
-              Operator approve required before authorize
-            </p>
-          </div>
-          <div className="rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-5">
-            <p className="text-[10px] tracking-wider text-[var(--sf-muted)] uppercase">
-              Awaiting capture
-            </p>
-            <p className="mt-2 text-3xl font-semibold">
-              {orders.filter((o) => o.state === "Placed").length}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-5">
-            <p className="text-[10px] tracking-wider text-[var(--sf-muted)] uppercase">Paid</p>
-            <p className="mt-2 text-3xl font-semibold text-[var(--sf-success)]">
-              {orders.filter((o) => o.state === "Paid").length}
-            </p>
-          </div>
+          <Card>
+            <CardHeader>
+              <CardDescription>Provider</CardDescription>
+              <CardTitle>pp_manual</CardTitle>
+              <CardDescription>
+                Operator approve required before authorize
+              </CardDescription>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardDescription>Awaiting capture</CardDescription>
+              <CardTitle className="text-3xl">
+                {orders.filter((o) => o.state === "Placed").length}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardDescription>Paid</CardDescription>
+              <CardTitle className="text-3xl">
+                {orders.filter((o) => o.state === "Paid").length}
+              </CardTitle>
+            </CardHeader>
+          </Card>
         </div>
         <DataTable columns={columns} rows={orders} empty="No payable orders" />
       </PageBody>

@@ -1,12 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
 import { StatTile } from "@/components/ui/StatTile";
-import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { api, loadSession } from "@/lib/api";
 import { money } from "@/lib/utils";
 
@@ -51,66 +65,64 @@ export default function OverviewPage() {
       title="Overview"
       subtitle="Live kernel snapshot — catalog, pipeline, recent orders"
       actions={
-        <Button variant="outline" onClick={() => void refresh()}>
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+        <Button type="button" variant="outline" onClick={() => void refresh()}>
+          <RefreshCw data-icon="inline-start" />
           Refresh
         </Button>
       }
     >
       <PageBody>
-        {err ? (
-          <p className="mb-4 text-sm text-[var(--sf-danger)]" role="alert">
-            {err}
-          </p>
-        ) : null}
+        <Notice err={err} />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatTile
             label="Products"
             value={String(catalog?.products.length ?? "—")}
             hint={`${catalog?.variants.length ?? 0} variants`}
           />
-          <StatTile label="Open (placed)" value={String(placed)} tone="accent" />
-          <StatTile label="Paid" value={String(paid)} tone="success" />
+          <StatTile label="Open (placed)" value={String(placed)} />
+          <StatTile label="Paid" value={String(paid)} />
           <StatTile
             label="Captured revenue"
             value={money(revenue)}
             hint={`${fulfilled} fulfilled`}
-            tone="accent"
           />
         </div>
 
-        <section className="mt-8">
-          <div className="mb-3 flex items-end justify-between">
-            <h2 className="text-sm font-medium tracking-wide text-[var(--sf-muted)] uppercase">
+        <section className="mt-8 flex flex-col gap-3">
+          <div className="flex items-end justify-between">
+            <h2 className="text-sm font-medium text-muted-foreground uppercase">
               Recent orders
             </h2>
-            <a
-              href="/orders"
-              className="text-xs text-[var(--sf-accent)] hover:text-[var(--sf-accent-hot)]"
-            >
-              View all →
-            </a>
+            <Button variant="link" asChild>
+              <Link href="/orders">View all</Link>
+            </Button>
           </div>
-          <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-            {orders.slice(0, 9).map((o) => (
-              <a
-                key={o.id}
-                href={`/orders/${o.id}`}
-                className="rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-4 transition hover:border-[var(--sf-accent)]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-sm">{o.id}</span>
-                  <Badge>{o.state}</Badge>
-                </div>
-                <p className="mt-2 text-sm text-[var(--sf-muted)]">
-                  {o.location} · {money(o.total_minor)}
-                </p>
-              </a>
-            ))}
-            {orders.length === 0 ? (
-              <p className="text-sm text-[var(--sf-muted)]">No orders yet — place one from Products.</p>
-            ) : null}
-          </div>
+          {orders.length === 0 ? (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyTitle>No orders yet</EmptyTitle>
+                <EmptyDescription>Place one from Products.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+              {orders.slice(0, 9).map((o) => (
+                <Link key={o.id} href={`/orders/${o.id}`}>
+                  <Card>
+                    <CardHeader>
+                      <div className="flex items-center justify-between gap-2">
+                        <CardTitle className="font-mono text-sm">{o.id}</CardTitle>
+                        <StatusBadge>{o.state}</StatusBadge>
+                      </div>
+                      <CardDescription>
+                        {o.location} · {money(o.total_minor)}
+                      </CardDescription>
+                    </CardHeader>
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          )}
         </section>
       </PageBody>
     </AppShell>

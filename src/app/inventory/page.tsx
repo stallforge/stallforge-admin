@@ -2,9 +2,21 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageBody } from "@/components/ui/PageBody";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { Button } from "@/components/ui/Button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/Notice";
+import { PageBody } from "@/components/ui/PageBody";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { api, loadSession } from "@/lib/api";
 
 type Variant = { id: string; product_id: string; size: string; colour: string };
@@ -81,7 +93,7 @@ export default function InventoryPage() {
       cell: (r) => {
         const v = variants.find((x) => x.id === r.variant_id);
         return v ? (
-          <span className="text-[var(--sf-muted)]">
+          <span className="text-muted-foreground">
             {v.size} / {v.colour}
           </span>
         ) : (
@@ -100,8 +112,9 @@ export default function InventoryPage() {
       className: "text-right",
       cell: (r) => (
         <Button
+          type="button"
           variant="ghost"
-          className="text-xs"
+          size="sm"
           onClick={() => {
             setLocation(r.location);
             setVariantId(r.variant_id);
@@ -120,54 +133,57 @@ export default function InventoryPage() {
       subtitle="Per-location stock — live GET /v1/stock + set quantities"
     >
       <PageBody>
-        {(msg || err) && (
-          <p
-            className={`mb-4 text-sm ${err ? "text-[var(--sf-danger)]" : "text-[var(--sf-accent-hot)]"}`}
-          >
-            {err ?? msg}
-          </p>
-        )}
-        <form
-          onSubmit={onSet}
-          className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-5"
-        >
-          <label className="text-xs text-[var(--sf-muted)]">
-            Location
-            <input
-              className="mt-1 block w-40 rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3 py-2 text-sm"
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-            />
-          </label>
-          <label className="text-xs text-[var(--sf-muted)]">
-            Variant
-            <select
-              className="mt-1 block min-w-[200px] rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3 py-2 text-sm"
-              value={variantId}
-              onChange={(e) => setVariantId(e.target.value)}
-            >
-              {variants.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.id}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs text-[var(--sf-muted)]">
-            Qty
-            <input
-              type="number"
-              min={0}
-              className="mt-1 block w-28 rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3 py-2 text-sm"
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-            />
-          </label>
-          <Button type="submit">Update stock</Button>
-          <Button type="button" variant="outline" onClick={() => void refresh()}>
-            Refresh
-          </Button>
-        </form>
+        <Notice err={err} msg={msg} />
+        <Card className="mb-6">
+          <CardContent>
+            <form onSubmit={onSet}>
+              <FieldGroup className="flex flex-row flex-wrap items-end gap-3">
+                <Field className="w-40">
+                  <FieldLabel htmlFor="location">Location</FieldLabel>
+                  <Input
+                    id="location"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                  />
+                </Field>
+                <Field className="min-w-[200px]">
+                  <FieldLabel>Variant</FieldLabel>
+                  <Select
+                    value={variantId || undefined}
+                    onValueChange={setVariantId}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select variant" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {variants.map((v) => (
+                          <SelectItem key={v.id} value={v.id}>
+                            {v.id}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field className="w-28">
+                  <FieldLabel htmlFor="qty">Qty</FieldLabel>
+                  <Input
+                    id="qty"
+                    type="number"
+                    min={0}
+                    value={qty}
+                    onChange={(e) => setQty(e.target.value)}
+                  />
+                </Field>
+                <Button type="submit">Update stock</Button>
+                <Button type="button" variant="outline" onClick={() => void refresh()}>
+                  Refresh
+                </Button>
+              </FieldGroup>
+            </form>
+          </CardContent>
+        </Card>
         <DataTable columns={columns} rows={stock} empty="No stock rows yet" />
       </PageBody>
     </AppShell>

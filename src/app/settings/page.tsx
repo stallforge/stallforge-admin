@@ -2,8 +2,27 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
-import { Button } from "@/components/ui/Button";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { API_BASE, api, loadSession, type Session } from "@/lib/api";
 
 export default function SettingsPage() {
@@ -60,82 +79,93 @@ export default function SettingsPage() {
   return (
     <AppShell title="Settings" subtitle="API connection, users, persistence">
       <PageBody>
-        {(msg || err) && (
-          <p
-            className={`mb-4 text-sm ${err ? "text-[var(--sf-danger)]" : "text-[var(--sf-accent-hot)]"}`}
-          >
-            {err ?? msg}
-          </p>
-        )}
+        <Notice err={err} msg={msg} />
         <div className="grid gap-6 xl:grid-cols-2">
-          <section className="rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-6">
-            <h2 className="text-sm font-medium">Kernel connection</h2>
-            <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex justify-between gap-4">
-                <dt className="text-[var(--sf-muted)]">API base</dt>
-                <dd className="font-mono text-xs">{API_BASE}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[var(--sf-muted)]">Health</dt>
-                <dd>{health}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[var(--sf-muted)]">OpenAPI</dt>
-                <dd>{openapi}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[var(--sf-muted)]">Signed in as</dt>
-                <dd>
-                  {session?.email} ({session?.principal})
-                </dd>
-              </div>
-            </dl>
-            <Button className="mt-6" variant="outline" onClick={() => void persist()}>
-              Force SQLite persist
-            </Button>
-          </section>
+          <Card>
+            <CardHeader>
+              <CardTitle>Kernel connection</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="flex flex-col gap-3 text-sm">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">API base</dt>
+                  <dd className="font-mono text-xs">{API_BASE}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Health</dt>
+                  <dd>{health}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">OpenAPI</dt>
+                  <dd>{openapi}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Signed in as</dt>
+                  <dd>
+                    {session?.email} ({session?.principal})
+                  </dd>
+                </div>
+              </dl>
+            </CardContent>
+            <CardFooter>
+              <Button type="button" variant="outline" onClick={() => void persist()}>
+                Force SQLite persist
+              </Button>
+            </CardFooter>
+          </Card>
 
-          <section className="rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-6">
-            <h2 className="text-sm font-medium">Register user</h2>
-            <p className="mt-1 text-xs text-[var(--sf-muted)]">
-              Owner-only. Maps email to RBAC principal (`owner` / `clerk`).
-            </p>
-            <form onSubmit={register} className="mt-4 space-y-3">
-              <label className="block text-xs text-[var(--sf-muted)]">
-                Email
-                <input
-                  className="mt-1 w-full rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3 py-2 text-sm"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  type="email"
-                  required
-                />
-              </label>
-              <label className="block text-xs text-[var(--sf-muted)]">
-                Password
-                <input
-                  className="mt-1 w-full rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3 py-2 text-sm"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  type="password"
-                  minLength={8}
-                  required
-                />
-              </label>
-              <label className="block text-xs text-[var(--sf-muted)]">
-                Principal
-                <select
-                  className="mt-1 w-full rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3 py-2 text-sm"
-                  value={principal}
-                  onChange={(e) => setPrincipal(e.target.value)}
-                >
-                  <option value="clerk">clerk</option>
-                  <option value="owner">owner</option>
-                </select>
-              </label>
-              <Button type="submit">Create user</Button>
+          <Card>
+            <CardHeader>
+              <CardTitle>Register user</CardTitle>
+              <CardDescription>
+                Owner-only. Maps email to RBAC principal (`owner` / `clerk`).
+              </CardDescription>
+            </CardHeader>
+            <form onSubmit={register}>
+              <CardContent>
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="reg-email">Email</FieldLabel>
+                    <Input
+                      id="reg-email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      type="email"
+                      required
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="reg-password">Password</FieldLabel>
+                    <Input
+                      id="reg-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      type="password"
+                      minLength={8}
+                      required
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Principal</FieldLabel>
+                    <Select value={principal} onValueChange={setPrincipal}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="clerk">clerk</SelectItem>
+                          <SelectItem value="owner">owner</SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </FieldGroup>
+              </CardContent>
+              <CardFooter>
+                <Button type="submit">Create user</Button>
+              </CardFooter>
             </form>
-          </section>
+          </Card>
         </div>
       </PageBody>
     </AppShell>

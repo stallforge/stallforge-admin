@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageBody } from "@/components/ui/PageBody";
+import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+import { PageBody } from "@/components/ui/PageBody";
 import { api, loadSession } from "@/lib/api";
 
 type Entry = {
@@ -55,7 +56,7 @@ export default function AuditPage() {
       key: "detail",
       header: "Detail",
       cell: (r) => (
-        <span className="font-mono text-xs text-[var(--sf-muted)]">{r.detail}</span>
+        <span className="font-mono text-xs text-muted-foreground">{r.detail}</span>
       ),
     },
   ];
@@ -65,15 +66,13 @@ export default function AuditPage() {
       title="Audit"
       subtitle="Append-only event log from the commerce kernel"
       actions={
-        <Button variant="outline" onClick={() => void refresh()}>
+        <Button type="button" variant="outline" onClick={() => void refresh()}>
           Refresh
         </Button>
       }
     >
       <PageBody>
-        {err ? (
-          <p className="mb-4 text-sm text-[var(--sf-danger)]">{err}</p>
-        ) : null}
+        <Notice err={err} />
         <DataTable columns={columns} rows={entries} empty="No audit entries" />
       </PageBody>
     </AppShell>

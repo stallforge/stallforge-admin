@@ -3,9 +3,19 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Plus, ShoppingBag } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageBody } from "@/components/ui/PageBody";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { Button } from "@/components/ui/Button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/Notice";
+import { PageBody } from "@/components/ui/PageBody";
 import { api, loadSession } from "@/lib/api";
 import { money } from "@/lib/utils";
 
@@ -119,7 +129,7 @@ export default function ProductsPage() {
       key: "opts",
       header: "Options",
       cell: (r) => (
-        <span className="text-[var(--sf-muted)]">
+        <span className="text-muted-foreground">
           {r.size} / {r.colour}
         </span>
       ),
@@ -135,14 +145,15 @@ export default function ProductsPage() {
       className: "text-right",
       cell: (r) => (
         <Button
+          type="button"
           variant="outline"
-          className="text-xs"
+          size="sm"
           onClick={(e) => {
             e.stopPropagation();
             void quickBuy(r.id);
           }}
         >
-          <ShoppingBag className="h-3.5 w-3.5" aria-hidden />
+          <ShoppingBag data-icon="inline-start" />
           Checkout
         </Button>
       ),
@@ -154,55 +165,54 @@ export default function ProductsPage() {
       title="Products"
       subtitle="Catalog variants — size × colour, pricing, quick checkout"
       actions={
-        <Button onClick={() => setShowAdd((v) => !v)}>
-          <Plus className="h-4 w-4" aria-hidden />
+        <Button type="button" onClick={() => setShowAdd((v) => !v)}>
+          <Plus data-icon="inline-start" />
           Add product
         </Button>
       }
     >
       <PageBody>
-        {(msg || err) && (
-          <p
-            className={`mb-4 text-sm ${err ? "text-[var(--sf-danger)]" : "text-[var(--sf-accent-hot)]"}`}
-            role="status"
-          >
-            {err ?? msg}
-          </p>
-        )}
+        <Notice err={err} msg={msg} />
         {showAdd ? (
-          <form
-            onSubmit={onCreate}
-            className="mb-6 grid gap-3 rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-5 md:grid-cols-3 lg:grid-cols-4"
-          >
-            {(
-              [
-                ["id", "Product id"],
-                ["name", "Name"],
-                ["variant_id", "Variant id"],
-                ["size", "Size"],
-                ["colour", "Colour"],
-                ["price_minor", "Price (minor)"],
-                ["location", "Location"],
-                ["qty", "Initial qty"],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key} className="text-xs text-[var(--sf-muted)]">
-                {label}
-                <input
-                  className="mt-1 w-full rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3 py-2 text-sm text-[var(--sf-text)]"
-                  value={form[key]}
-                  onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                  required={key === "id" || key === "name"}
-                />
-              </label>
-            ))}
-            <div className="flex items-end gap-2 md:col-span-3 lg:col-span-4">
-              <Button type="submit">Create</Button>
-              <Button variant="ghost" type="button" onClick={() => setShowAdd(false)}>
-                Cancel
-              </Button>
-            </div>
-          </form>
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>New product</CardTitle>
+            </CardHeader>
+            <form onSubmit={onCreate}>
+              <CardContent>
+                <FieldGroup className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
+                  {(
+                    [
+                      ["id", "Product id"],
+                      ["name", "Name"],
+                      ["variant_id", "Variant id"],
+                      ["size", "Size"],
+                      ["colour", "Colour"],
+                      ["price_minor", "Price (minor)"],
+                      ["location", "Location"],
+                      ["qty", "Initial qty"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <Field key={key}>
+                      <FieldLabel htmlFor={key}>{label}</FieldLabel>
+                      <Input
+                        id={key}
+                        value={form[key]}
+                        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                        required={key === "id" || key === "name"}
+                      />
+                    </Field>
+                  ))}
+                </FieldGroup>
+              </CardContent>
+              <CardFooter className="gap-2">
+                <Button type="submit">Create</Button>
+                <Button variant="ghost" type="button" onClick={() => setShowAdd(false)}>
+                  Cancel
+                </Button>
+              </CardFooter>
+            </form>
+          </Card>
         ) : null}
         <DataTable columns={columns} rows={rows} empty="No variants in catalog" />
       </PageBody>

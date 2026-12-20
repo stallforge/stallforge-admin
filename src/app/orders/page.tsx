@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageBody } from "@/components/ui/PageBody";
+import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+import { PageBody } from "@/components/ui/PageBody";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api, loadSession } from "@/lib/api";
 import { money } from "@/lib/utils";
 
@@ -17,6 +19,8 @@ type Order = {
   state: string;
   total_minor: number;
 };
+
+const FILTERS = ["all", "Placed", "Paid", "Fulfilled", "Cancelled"] as const;
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -48,7 +52,7 @@ export default function OrdersPage() {
     {
       key: "state",
       header: "State",
-      cell: (r) => <Badge>{r.state}</Badge>,
+      cell: (r) => <StatusBadge>{r.state}</StatusBadge>,
     },
     {
       key: "total",
@@ -62,32 +66,30 @@ export default function OrdersPage() {
       title="Orders"
       subtitle="Pipeline: Placed → Paid → Fulfilled (or Cancelled)"
       actions={
-        <Button variant="outline" onClick={() => void refresh()}>
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+        <Button type="button" variant="outline" onClick={() => void refresh()}>
+          <RefreshCw data-icon="inline-start" />
           Refresh
         </Button>
       }
     >
       <PageBody>
-        {err ? (
-          <p className="mb-4 text-sm text-[var(--sf-danger)]">{err}</p>
-        ) : null}
-        <div className="mb-4 flex flex-wrap gap-2">
-          {["all", "Placed", "Paid", "Fulfilled", "Cancelled"].map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFilter(f)}
-              className={`rounded-full border px-3 py-1 text-xs transition ${
-                filter === f
-                  ? "border-[var(--sf-accent)] text-[var(--sf-accent-hot)]"
-                  : "border-[var(--sf-border)] text-[var(--sf-muted)] hover:border-[var(--sf-accent)]"
-              }`}
-            >
+        <Notice err={err} />
+        <ToggleGroup
+          type="single"
+          value={filter}
+          onValueChange={(value) => {
+            if (value) setFilter(value);
+          }}
+          variant="outline"
+          spacing={2}
+          className="mb-4"
+        >
+          {FILTERS.map((f) => (
+            <ToggleGroupItem key={f} value={f}>
               {f}
-            </button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
         <DataTable
           columns={columns}
           rows={filtered}

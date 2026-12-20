@@ -1,12 +1,22 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
 import { Anvil } from "lucide-react";
-import { BackgroundBeams } from "@/components/ui/BackgroundBeams";
-import { Button } from "@/components/ui/Button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import {
   api,
   clearSession,
@@ -16,19 +26,14 @@ import {
   type Session,
 } from "@/lib/api";
 
-gsap.registerPlugin(useGSAP);
-
 export default function LoginPage() {
   const router = useRouter();
-  const root = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(false);
   const [email, setEmail] = useState("owner@stallforge.dev");
   const [password, setPassword] = useState("owner-change-me");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     const s = loadSession();
     if (!s) return;
     void validateSession(s).then((ok) => {
@@ -36,22 +41,6 @@ export default function LoginPage() {
       else clearSession();
     });
   }, [router]);
-
-  useGSAP(
-    () => {
-      if (!mounted) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      gsap.from("[data-enter]", {
-        opacity: 0,
-        y: 18,
-        stagger: 0.07,
-        duration: 0.55,
-        ease: "power2.out",
-        clearProps: "all",
-      });
-    },
-    { scope: root, dependencies: [mounted] },
-  );
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -72,63 +61,64 @@ export default function LoginPage() {
   }
 
   return (
-    <div ref={root} className="relative flex h-dvh w-full items-center justify-center px-6">
-      {mounted ? <BackgroundBeams /> : null}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_#2a241c_0%,_transparent_55%)]" />
-      <form
-        onSubmit={onSubmit}
-        className="relative z-10 w-full max-w-lg rounded-2xl border border-[var(--sf-border)] bg-[var(--sf-panel)]/95 p-10 shadow-2xl backdrop-blur"
-      >
-        <div data-enter className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--sf-accent)]/15 text-[var(--sf-accent)]">
-            <Anvil className="h-5 w-5" aria-hidden />
+    <div className="flex h-dvh w-full items-center justify-center px-6">
+      <Card className="w-full max-w-lg">
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <Avatar>
+              <AvatarFallback>
+                <Anvil aria-hidden />
+              </AvatarFallback>
+            </Avatar>
+            <div>
+              <CardDescription>StallForge</CardDescription>
+              <CardTitle>Sign in to admin</CardTitle>
+            </div>
           </div>
-          <div>
-            <p className="text-xs tracking-[0.2em] text-[var(--sf-accent)] uppercase">
-              StallForge
-            </p>
-            <p className="text-xs text-[var(--sf-muted)]">Decoupled admin plugin</p>
-          </div>
-        </div>
-        <h1 data-enter className="mt-8 text-3xl font-semibold tracking-tight">
-          Sign in to admin
-        </h1>
-        <p data-enter className="mt-2 text-sm text-[var(--sf-muted)]">
-          Fullscreen commerce console — products, stock, orders, payments, audit.
-        </p>
-        <label data-enter className="mt-8 block text-sm text-[var(--sf-muted)]">
-          Email
-          <input
-            className="mt-1.5 w-full rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3.5 py-2.5 text-[var(--sf-text)] outline-none focus:border-[var(--sf-accent)]"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            type="email"
-            autoComplete="username"
-            required
-          />
-        </label>
-        <label data-enter className="mt-4 block text-sm text-[var(--sf-muted)]">
-          Password
-          <input
-            className="mt-1.5 w-full rounded-lg border border-[var(--sf-border)] bg-[var(--sf-bg)] px-3.5 py-2.5 text-[var(--sf-text)] outline-none focus:border-[var(--sf-accent)]"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        {error ? (
-          <p className="mt-3 text-sm text-[var(--sf-danger)]" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div data-enter className="mt-8">
-          <Button type="submit" disabled={busy} className="w-full py-2.5">
-            {busy ? "Signing in…" : "Continue"}
-          </Button>
-        </div>
-      </form>
+          <CardDescription>
+            Fullscreen commerce console — products, stock, orders, payments, audit.
+          </CardDescription>
+        </CardHeader>
+        <form onSubmit={onSubmit}>
+          <CardContent>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <Input
+                  id="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  type="email"
+                  autoComplete="username"
+                  required
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <Input
+                  id="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </Field>
+              {error ? (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              ) : null}
+            </FieldGroup>
+          </CardContent>
+          <CardFooter>
+            <Button type="submit" disabled={busy} className="w-full">
+              {busy ? <Spinner data-icon="inline-start" /> : null}
+              {busy ? "Signing in…" : "Continue"}
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
     </div>
   );
 }

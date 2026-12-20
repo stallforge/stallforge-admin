@@ -2,10 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageBody } from "@/components/ui/PageBody";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+import { PageBody } from "@/components/ui/PageBody";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { api, loadSession } from "@/lib/api";
 import { money } from "@/lib/utils";
 
@@ -54,7 +62,7 @@ export default function FulfillmentPage() {
   const columns: Column<Order>[] = [
     { key: "id", header: "Order", cell: (r) => <span className="font-mono text-xs">{r.id}</span> },
     { key: "loc", header: "Ship from", cell: (r) => r.location },
-    { key: "state", header: "State", cell: (r) => <Badge>{r.state}</Badge> },
+    { key: "state", header: "State", cell: (r) => <StatusBadge>{r.state}</StatusBadge> },
     { key: "total", header: "Order total", cell: (r) => money(r.total_minor) },
     {
       key: "act",
@@ -62,11 +70,11 @@ export default function FulfillmentPage() {
       className: "text-right",
       cell: (r) =>
         r.state === "Paid" ? (
-          <Button className="text-xs" onClick={() => void fulfill(r.id)}>
+          <Button type="button" size="sm" onClick={() => void fulfill(r.id)}>
             Pack & ship
           </Button>
         ) : (
-          <span className="text-xs text-[var(--sf-success)]">Shipped</span>
+          <Badge variant="secondary">Shipped</Badge>
         ),
     },
   ];
@@ -77,33 +85,27 @@ export default function FulfillmentPage() {
       subtitle="Manual fulfillment provider — approve then create shipment"
     >
       <PageBody>
-        {(msg || err) && (
-          <p
-            className={`mb-4 text-sm ${err ? "text-[var(--sf-danger)]" : "text-[var(--sf-accent-hot)]"}`}
-          >
-            {err ?? msg}
-          </p>
-        )}
+        <Notice err={err} msg={msg} />
         <div className="mb-6 grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-5">
-            <p className="text-[10px] tracking-wider text-[var(--sf-muted)] uppercase">
-              Provider
-            </p>
-            <p className="mt-2 text-lg font-medium">ful_manual</p>
-            <p className="mt-1 text-xs text-[var(--sf-muted)]">
-              Create blocked until order id is approved
-            </p>
-          </div>
-          <div className="rounded-xl border border-[var(--sf-border)] bg-[var(--sf-panel)] p-5">
-            <p className="text-[10px] tracking-wider text-[var(--sf-muted)] uppercase">
-              Flat-rate quote (standard)
-            </p>
-            <p className="mt-2 text-2xl font-semibold">
-              {shipping
-                ? money(shipping.amount_minor, shipping.currency)
-                : "—"}
-            </p>
-          </div>
+          <Card>
+            <CardHeader>
+              <CardDescription>Provider</CardDescription>
+              <CardTitle>ful_manual</CardTitle>
+              <CardDescription>
+                Create blocked until order id is approved
+              </CardDescription>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardDescription>Flat-rate quote (standard)</CardDescription>
+              <CardTitle className="text-2xl">
+                {shipping
+                  ? money(shipping.amount_minor, shipping.currency)
+                  : "—"}
+              </CardTitle>
+            </CardHeader>
+          </Card>
         </div>
         <DataTable columns={columns} rows={orders} empty="No paid orders to fulfill" />
       </PageBody>
