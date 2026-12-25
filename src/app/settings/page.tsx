@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -23,7 +24,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { API_BASE, api, loadSession, type Session } from "@/lib/api";
+import {
+  applyPreset,
+  readStoredPreset,
+  readStoredTheme,
+  THEME_EVENT,
+  THEME_PRESETS,
+  type AdminPreset,
+  type AdminTheme,
+} from "@/lib/theme";
 
 export default function SettingsPage() {
   const [session, setSession] = useState<Session | null>(null);
@@ -34,6 +45,8 @@ export default function SettingsPage() {
   const [principal, setPrincipal] = useState("clerk");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [activePreset, setActivePreset] = useState<AdminPreset>("precision");
+  const [activeMode, setActiveMode] = useState<AdminTheme>("light");
 
   useEffect(() => {
     setSession(loadSession());
@@ -44,6 +57,24 @@ export default function SettingsPage() {
       .then((r) => setOpenapi(r.ok ? "available" : "missing"))
       .catch(() => setOpenapi("unreachable"));
   }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      setActivePreset(readStoredPreset());
+      setActiveMode(readStoredTheme());
+    };
+    sync();
+    window.addEventListener(THEME_EVENT, sync);
+    return () => window.removeEventListener(THEME_EVENT, sync);
+  }, []);
+
+  function selectPreset(preset: AdminPreset) {
+    applyPreset(preset);
+    setActivePreset(preset);
+    const meta = THEME_PRESETS.find((item) => item.id === preset);
+    setMsg(`Theme switched to ${meta?.name ?? preset}.`);
+    setErr(null);
+  }
 
   async function register(e: FormEvent) {
     e.preventDefault();
@@ -77,9 +108,67 @@ export default function SettingsPage() {
   }
 
   return (
-    <AppShell title="Settings" subtitle="API connection, users, persistence">
+    <AppShell title="Settings" subtitle="Appearance, kernel connection, users, persistence">
       <PageBody>
         <Notice err={err} msg={msg} />
+        <section
+          aria-labelledby="appearance-heading"
+          className="admin-panel flex flex-col gap-5 p-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--admin-border)] pb-4">
+            <div className="flex flex-col gap-1">
+              <h2 id="appearance-heading" className="text-[18px] font-semibold">
+                Appearance &amp; Themes
+              </h2>
+              <p className="text-[13px] text-[var(--admin-muted)]">
+                All 4 visual presets stay available live in both Light (default) and Dark modes. Your selection persists locally.
+              </p>
+            </div>
+            <ThemeSwitch />
+          </div>
+          <div data-testid="theme-preset-grid" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {THEME_PRESETS.map((preset) => {
+              const selected = activePreset === preset.id;
+              const swatches = activeMode === "dark" ? preset.darkSwatches : preset.lightSwatches;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`theme-preset-${preset.id}`}
+                  aria-pressed={selected}
+                  onClick={() => selectPreset(preset.id)}
+                  className={`flex cursor-pointer flex-col gap-3 rounded-[var(--admin-radius-card)] border p-4 text-left transition-all ${
+                    selected
+                      ? "border-[var(--admin-accent)] bg-[var(--admin-accent-soft)]/50 ring-1 ring-[var(--admin-accent)]"
+                      : "border-[var(--admin-border)] bg-[var(--admin-card)] hover:border-[var(--admin-border-strong)] hover:bg-[var(--admin-surface-2)]/50"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[14.5px] font-semibold">{preset.name}</span>
+                      <span className="text-[12px] text-[var(--admin-muted)]">{preset.tagline}</span>
+                    </div>
+                    {selected ? (
+                      <StatusBadge>Active</StatusBadge>
+                    ) : (
+                      <span className="rounded-full border border-[var(--admin-border)] px-2 py-0.5 text-[11px] font-medium text-[var(--admin-muted)]">
+                        Select
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 rounded-[var(--admin-radius-control)] border border-[var(--admin-border)] bg-[var(--admin-shell)] p-2.5">
+                    <span className="h-5 w-5 rounded-full border border-black/10" style={{ background: swatches.bg }} title="Canvas" />
+                    <span className="h-5 w-5 rounded-full border border-black/10" style={{ background: swatches.surface }} title="Surface" />
+                    <span className="h-5 w-5 rounded-full border border-black/10" style={{ background: swatches.accent }} title="Accent" />
+                    <span className="h-5 w-5 rounded-full border border-black/10" style={{ background: swatches.ink }} title="Ink" />
+                    <span className="ml-auto font-mono text-[11px] text-[var(--admin-muted)]">{preset.id}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         <div className="grid gap-6 xl:grid-cols-2">
           <Card>
             <CardHeader>

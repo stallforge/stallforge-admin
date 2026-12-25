@@ -4,15 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
+import { StatTile } from "@/components/ui/StatTile";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { api, loadSession } from "@/lib/api";
 import { money } from "@/lib/utils";
@@ -85,32 +80,23 @@ export default function PaymentsPage() {
     >
       <PageBody>
         <Notice err={err} msg={msg} />
-        <div className="mb-6 grid gap-4 md:grid-cols-3">
-          <Card>
-            <CardHeader>
-              <CardDescription>Provider</CardDescription>
-              <CardTitle>pp_manual</CardTitle>
-              <CardDescription>
-                Operator approve required before authorize
-              </CardDescription>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardDescription>Awaiting capture</CardDescription>
-              <CardTitle className="text-3xl">
-                {orders.filter((o) => o.state === "Placed").length}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardDescription>Paid</CardDescription>
-              <CardTitle className="text-3xl">
-                {orders.filter((o) => o.state === "Paid").length}
-              </CardTitle>
-            </CardHeader>
-          </Card>
+        <div className="grid gap-4 md:grid-cols-3">
+          <StatTile
+            label="Provider"
+            value="pp_manual"
+            hint="Owner approve before authorize"
+          />
+          <StatTile
+            label="Awaiting capture"
+            value={String(orders.filter((o) => o.state === "Placed").length)}
+            emphasis
+            tone="accent"
+          />
+          <StatTile
+            label="Paid"
+            value={String(orders.filter((o) => o.state === "Paid").length)}
+            tone="success"
+          />
         </div>
         <DataTable columns={columns} rows={orders} empty="No payable orders" />
       </PageBody>

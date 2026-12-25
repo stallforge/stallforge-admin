@@ -1,38 +1,27 @@
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { cn } from "@/lib/utils";
-
 export function StatTile({
   label,
   value,
   hint,
-  tone = "default",
 }: {
   label: string;
   value: string;
   hint?: string;
   tone?: "default" | "accent" | "success" | "danger";
+  emphasis?: boolean;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardDescription className="text-xs tracking-wide uppercase">
-          {label}
-        </CardDescription>
-        <CardTitle
-          className={cn(
-            "text-3xl font-semibold tracking-tight",
-            tone === "danger" && "text-destructive",
-          )}
-        >
+    <article className="admin-panel flex min-h-[132px] flex-col justify-between p-5 text-[var(--admin-ink)]">
+      <span className="max-w-full whitespace-normal break-words text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--admin-muted)]">
+        {label}
+      </span>
+      <div className="mt-3 flex flex-col gap-1">
+        <span className="max-w-full whitespace-normal break-words font-mono text-[28px] font-bold leading-[1.1] tracking-[-0.03em] tabular-nums">
           {value}
-        </CardTitle>
-        {hint ? <CardDescription>{hint}</CardDescription> : null}
-      </CardHeader>
-    </Card>
+        </span>
+        {hint ? (
+          <span className="text-[12px] leading-[1.3] text-[var(--admin-ink-2)]">{hint}</span>
+        ) : null}
+      </div>
+    </article>
   );
 }

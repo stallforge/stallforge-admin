@@ -4,15 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
+import { StatTile } from "@/components/ui/StatTile";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { api, loadSession } from "@/lib/api";
 import { money } from "@/lib/utils";
@@ -86,26 +81,20 @@ export default function FulfillmentPage() {
     >
       <PageBody>
         <Notice err={err} msg={msg} />
-        <div className="mb-6 grid gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardDescription>Provider</CardDescription>
-              <CardTitle>ful_manual</CardTitle>
-              <CardDescription>
-                Create blocked until order id is approved
-              </CardDescription>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardDescription>Flat-rate quote (standard)</CardDescription>
-              <CardTitle className="text-2xl">
-                {shipping
-                  ? money(shipping.amount_minor, shipping.currency)
-                  : "—"}
-              </CardTitle>
-            </CardHeader>
-          </Card>
+        <div className="grid gap-4 md:grid-cols-2">
+          <StatTile
+            label="Provider"
+            value="ful_manual"
+            hint="Create blocked until the ticket is approved"
+          />
+          <StatTile
+            label="Flat-rate quote"
+            value={
+              shipping ? money(shipping.amount_minor, shipping.currency) : "—"
+            }
+            hint="standard"
+            emphasis
+          />
         </div>
         <DataTable columns={columns} rows={orders} empty="No paid orders to fulfill" />
       </PageBody>

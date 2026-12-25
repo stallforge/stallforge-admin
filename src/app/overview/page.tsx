@@ -2,23 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
+import { PipelineBar } from "@/components/ui/PipelineBar";
 import { StatTile } from "@/components/ui/StatTile";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { api, loadSession } from "@/lib/api";
@@ -31,6 +22,7 @@ type Catalog = {
 type Order = { id: string; state: string; total_minor: number; location: string };
 
 export default function OverviewPage() {
+  const router = useRouter();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -60,10 +52,30 @@ export default function OverviewPage() {
     .filter((o) => o.state === "Paid" || o.state === "Fulfilled")
     .reduce((a, o) => a + o.total_minor, 0);
 
+  const columns: Column<Order>[] = [
+    {
+      key: "id",
+      header: "Ticket",
+      cell: (r) => <span className="font-mono text-xs">{r.id}</span>,
+    },
+    { key: "location", header: "Stall", cell: (r) => r.location },
+    {
+      key: "state",
+      header: "State",
+      cell: (r) => <StatusBadge>{r.state}</StatusBadge>,
+    },
+    {
+      key: "total",
+      header: "Total",
+      className: "text-right tabular-nums",
+      cell: (r) => money(r.total_minor),
+    },
+  ];
+
   return (
     <AppShell
       title="Overview"
-      subtitle="Live kernel snapshot — catalog, pipeline, recent orders"
+      subtitle="What is waiting on the desk right now"
       actions={
         <Button type="button" variant="outline" onClick={() => void refresh()}>
           <RefreshCw data-icon="inline-start" />
@@ -71,58 +83,46 @@ export default function OverviewPage() {
         </Button>
       }
     >
-      <PageBody>
+      <PageBody className="flex flex-col gap-4">
         <Notice err={err} />
+        <PipelineBar placed={placed} paid={paid} fulfilled={fulfilled} />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatTile
-            label="Products"
-            value={String(catalog?.products.length ?? "—")}
-            hint={`${catalog?.variants.length ?? 0} variants`}
-          />
-          <StatTile label="Open (placed)" value={String(placed)} />
-          <StatTile label="Paid" value={String(paid)} />
-          <StatTile
-            label="Captured revenue"
+            label="Captured"
             value={money(revenue)}
             hint={`${fulfilled} fulfilled`}
+            emphasis
+            tone="accent"
+          />
+          <StatTile
+            label="Open tickets"
+            value={String(placed)}
+            hint="Placed, awaiting capture"
+            tone={placed > 0 ? "accent" : "default"}
+          />
+          <StatTile label="Paid, unpacked" value={String(paid)} hint="Ready to ship" />
+          <StatTile
+            label="Catalog"
+            value={String(catalog?.products.length ?? "—")}
+            hint={`${catalog?.variants.length ?? 0} variant${(catalog?.variants.length ?? 0) === 1 ? "" : "s"} on the rail`}
           />
         </div>
 
-        <section className="mt-8 flex flex-col gap-3">
+        <section className="flex flex-col gap-3">
           <div className="flex items-end justify-between">
-            <h2 className="text-sm font-medium text-muted-foreground uppercase">
-              Recent orders
+            <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
+              Recent tickets
             </h2>
             <Button variant="link" asChild>
-              <Link href="/orders">View all</Link>
+              <Link href="/orders">All orders</Link>
             </Button>
           </div>
-          {orders.length === 0 ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyTitle>No orders yet</EmptyTitle>
-                <EmptyDescription>Place one from Products.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-              {orders.slice(0, 9).map((o) => (
-                <Link key={o.id} href={`/orders/${o.id}`}>
-                  <Card>
-                    <CardHeader>
-                      <div className="flex items-center justify-between gap-2">
-                        <CardTitle className="font-mono text-sm">{o.id}</CardTitle>
-                        <StatusBadge>{o.state}</StatusBadge>
-                      </div>
-                      <CardDescription>
-                        {o.location} · {money(o.total_minor)}
-                      </CardDescription>
-                    </CardHeader>
-                  </Card>
-                </Link>
-              ))}
-            </div>
-          )}
+          <DataTable
+            columns={columns}
+            rows={orders.slice(0, 9)}
+            empty="No tickets yet"
+            onRowClick={(r) => router.push(`/orders/${r.id}`)}
+          />
         </section>
       </PageBody>
     </AppShell>

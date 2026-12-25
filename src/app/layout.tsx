@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Inter } from "next/font/google";
-import { ThemeProvider } from "next-themes";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { ThemeBoot } from "@/components/ThemeBoot";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { THEME_BOOTSTRAP } from "@/lib/theme";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
-
-const geistMono = Geist_Mono({
+const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-geist-mono",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jakarta",
+});
+
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jetbrains",
 });
 
 export const metadata: Metadata = {
@@ -24,16 +29,20 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      className={`${jakarta.variable} ${jetbrains.variable} h-full font-sans`}
       suppressHydrationWarning
-      className={cn("dark h-full font-sans", inter.variable, geistMono.variable)}
+      data-theme="light"
+      data-preset="precision"
     >
-      <body className="h-full antialiased">
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
-          <TooltipProvider>
-            {children}
-            <Toaster />
-          </TooltipProvider>
-        </ThemeProvider>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+      </head>
+      <body className="flex min-h-full flex-col bg-[var(--admin-shell)] text-[var(--admin-ink)] font-sans antialiased">
+        <ThemeBoot />
+        <TooltipProvider>
+          {children}
+          <Toaster />
+        </TooltipProvider>
       </body>
     </html>
   );
