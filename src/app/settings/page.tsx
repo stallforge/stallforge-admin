@@ -252,7 +252,7 @@ export default function SettingsPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [plugins, setPlugins] = useState<PluginRow[]>([]);
-  const [pluginsLoading, setPluginsLoading] = useState(false);
+  const [pluginsLoading, setPluginsLoading] = useState(true);
   const [pluginsError, setPluginsError] = useState(false);
   const [pluginFilename, setPluginFilename] = useState("");
   const [pluginKind, setPluginKind] = useState("tax");
@@ -371,7 +371,10 @@ export default function SettingsPage() {
       if (canConnection) setTab("connection");
       else if (canUsers) setTab("users");
       else if (canRoles) setTab("roles");
-      else setTab("plugins");
+      else {
+        setPluginsLoading(true);
+        setTab("plugins");
+      }
     }
     const token = session.token;
     void (async () => {
@@ -989,7 +992,13 @@ export default function SettingsPage() {
       <PageBody>
         <Notice err={err} msg={msg} />
         {ready && canOpen ? (
-          <Tabs value={tab || undefined} onValueChange={setTab}>
+          <Tabs
+            value={tab || undefined}
+            onValueChange={(value) => {
+              if (value === "plugins") setPluginsLoading(true);
+              setTab(value);
+            }}
+          >
             <TabsList>
               {canConnection ? <TabsTrigger value="connection">Connection</TabsTrigger> : null}
               {canUsers ? <TabsTrigger value="users">Users</TabsTrigger> : null}
