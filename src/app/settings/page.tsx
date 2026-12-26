@@ -417,7 +417,10 @@ export default function SettingsPage() {
         const body = await api<unknown>("/v1/plugins", { token });
         if (cancelled) return;
         setPlugins(pluginRowsFromBody(body));
-        setErr(null);
+        setPluginsError(false);
+        setErr((prev) =>
+          prev && prev.startsWith("Could not load plugins") ? null : prev,
+        );
       } catch (e) {
         if (cancelled) return;
         setPlugins([]);
