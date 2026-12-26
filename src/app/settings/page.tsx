@@ -484,6 +484,11 @@ export default function SettingsPage() {
       setErr(
         `Plugin was not loaded. ${apiErr}. Check the filename, then try again.`,
       );
+      try {
+        await refreshPlugins(s.token);
+      } catch {
+        setPluginsError(true);
+      }
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -572,6 +577,11 @@ export default function SettingsPage() {
       setErr(
         `Plugin was not unloaded. ${apiErr}. Tax, payment, and fulfillment slots cannot stay empty.`,
       );
+      try {
+        await refreshPlugins(s.token);
+      } catch {
+        setPluginsError(true);
+      }
     } finally {
       busyRef.current = false;
       setBusy(false);
