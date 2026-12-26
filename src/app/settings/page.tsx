@@ -40,6 +40,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   API_BASE,
+  ApiError,
   api,
   hasAnyPerm,
   hasPerm,
@@ -77,6 +78,12 @@ type PluginRow = {
 const PLUGIN_LIST_LOAD_ERR =
   "Could not load plugins. Confirm the kernel is running at the API base, then retry.";
 
+const PLUGIN_KIND_RANK: Record<string, number> = {
+  tax: 0,
+  payment: 1,
+  fulfillment: 2,
+};
+
 function pluginCell(value: string | undefined): string {
   return typeof value === "string" && value.length > 0 ? value : "—";
 }
@@ -110,7 +117,28 @@ function pluginRowsFromBody(body: unknown): PluginRow[] {
           : undefined,
     });
   }
-  return rows;
+  return sortPluginRows(rows);
+}
+
+function pluginKindRank(kind: string | undefined): number {
+  if (kind && kind in PLUGIN_KIND_RANK) return PLUGIN_KIND_RANK[kind];
+  return 3;
+}
+
+function sortPluginRows(rows: PluginRow[]): PluginRow[] {
+  return [...rows].sort((a, b) => {
+    const rankA = pluginKindRank(a.kind);
+    const rankB = pluginKindRank(b.kind);
+    if (rankA !== rankB) return rankA - rankB;
+    if (rankA === 3) {
+      const kindCmp = (a.kind ?? "").localeCompare(b.kind ?? "");
+      if (kindCmp !== 0) return kindCmp;
+    }
+    const activeA = a.active === true ? 0 : 1;
+    const activeB = b.active === true ? 0 : 1;
+    if (activeA !== activeB) return activeA - activeB;
+    return a.id.localeCompare(b.id);
+  });
 }
 
 const PERMISSION_GROUPS: { title: string; keys: string[] }[] = [
@@ -335,11 +363,17 @@ export default function SettingsPage() {
         if (cancelled) return;
         setPlugins(pluginRowsFromBody(body));
         setErr(null);
-      } catch {
+      } catch (e) {
         if (cancelled) return;
         setPlugins([]);
         setPluginsError(true);
-        setErr(PLUGIN_LIST_LOAD_ERR);
+        if (e instanceof ApiError && e.status === 403) {
+          setErr(
+            `Could not load plugins. ${e.message}. Ask the owner to grant plugins:write.`,
+          );
+        } else {
+          setErr(PLUGIN_LIST_LOAD_ERR);
+        }
       } finally {
         if (!cancelled) setPluginsLoading(false);
       }
@@ -1012,7 +1046,7 @@ export default function SettingsPage() {
                   <DataTable
                     columns={pluginColumns}
                     rows={plugins}
-                    empty="No plugins yet"
+                    empty="No plugins listed"
                   />
                 )}
               </TabsContent>
