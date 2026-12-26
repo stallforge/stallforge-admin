@@ -254,6 +254,7 @@ export default function SettingsPage() {
   const [plugins, setPlugins] = useState<PluginRow[]>([]);
   const [pluginsLoading, setPluginsLoading] = useState(true);
   const [pluginsError, setPluginsError] = useState(false);
+  const [pluginsListErr, setPluginsListErr] = useState<string | null>(null);
   const [pluginFilename, setPluginFilename] = useState("");
   const [pluginKind, setPluginKind] = useState("tax");
   const [catalog, setCatalog] = useState<string[]>([]);
@@ -412,12 +413,14 @@ export default function SettingsPage() {
     let cancelled = false;
     setPluginsLoading(true);
     setPluginsError(false);
+    setPluginsListErr(null);
     void (async () => {
       try {
         const body = await api<unknown>("/v1/plugins", { token });
         if (cancelled) return;
         setPlugins(pluginRowsFromBody(body));
         setPluginsError(false);
+        setPluginsListErr(null);
         setErr((prev) =>
           prev && prev.startsWith("Could not load plugins") ? null : prev,
         );
@@ -425,13 +428,14 @@ export default function SettingsPage() {
         if (cancelled) return;
         setPlugins([]);
         setPluginsError(true);
-        if (e instanceof ApiError && e.status === 403) {
-          setErr(
-            `Could not load plugins. ${e.message}. Ask the owner to grant plugins:write.`,
-          );
-        } else {
-          setErr(PLUGIN_LIST_LOAD_ERR);
-        }
+        const listErr =
+          e instanceof ApiError && e.status === 403
+            ? `Could not load plugins. ${e.message}. Ask the owner to grant plugins:write.`
+            : PLUGIN_LIST_LOAD_ERR;
+        setPluginsListErr(listErr);
+        setErr((prev) =>
+          prev && !prev.startsWith("Could not load plugins") ? prev : listErr,
+        );
       } finally {
         if (!cancelled) setPluginsLoading(false);
       }
@@ -1285,7 +1289,11 @@ export default function SettingsPage() {
                   <p className="text-[14px] leading-[1.5] text-[var(--admin-muted)]">
                     Loading plugins…
                   </p>
-                ) : pluginsError ? null : (
+                ) : pluginsError ? (
+                  pluginsListErr && err !== pluginsListErr ? (
+                    <Notice err={pluginsListErr} />
+                  ) : null
+                ) : (
                   <>
                     <DataTable
                       columns={pluginColumns}
