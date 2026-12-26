@@ -180,7 +180,11 @@ export default function OrderDetailPage() {
                         if (!s) return;
                         const init = await api<{ session_id: string }>(
                           `/v1/orders/${id}/pay/initiate`,
-                          { method: "POST", token: s.token },
+                          {
+                            method: "POST",
+                            token: s.token,
+                            headers: { "Idempotency-Key": `pay-initiate-${id}` },
+                          },
                         );
                         if (hasPerm(s, "payments:approve")) {
                           await api(`/v1/payments/${init.session_id}/approve`, {
@@ -191,6 +195,7 @@ export default function OrderDetailPage() {
                         await api(`/v1/orders/${id}/pay/capture`, {
                           method: "POST",
                           token: s.token,
+                          headers: { "Idempotency-Key": `pay-capture-${id}` },
                         });
                       })
                     }

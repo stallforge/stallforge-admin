@@ -81,6 +81,7 @@ export default function ProductsPage() {
       const o = await api<{ id: string }>("/v1/checkout", {
         method: "POST",
         token: s.token,
+        headers: { "Idempotency-Key": `checkout-${crypto.randomUUID()}` },
         body: JSON.stringify({
           location: "store-1",
           variant_id: variantId,
