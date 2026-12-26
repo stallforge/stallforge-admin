@@ -206,7 +206,7 @@ const PERMISSION_GROUPS: { title: string; keys: string[] }[] = [
       "audit:read",
     ],
   },
-  { title: "Control", keys: ["settings:write", "roles:admin", "users:admin"] },
+  { title: "Control", keys: ["settings:write", "roles:admin", "users:admin", "plugins:write"] },
 ];
 
 function callerRole(session: Session | null): string {
