@@ -176,6 +176,17 @@ function loadedPluginNotice(
   return `Loaded ${id} ${version}.`;
 }
 
+function upgradedPluginNotice(
+  out: { id?: unknown; version?: unknown },
+  rows: PluginRow[],
+  previousId: string,
+): string {
+  const id = pluginMutField(out.id) ?? previousId;
+  const fallback = rows.find((row) => row.id === id);
+  const version = pluginMutField(out.version) ?? fallback?.version ?? "—";
+  return `Upgraded ${id} to ${version}.`;
+}
+
 const PERMISSION_GROUPS: { title: string; keys: string[] }[] = [
   {
     title: "Catalog and stock",
@@ -257,6 +268,9 @@ export default function SettingsPage() {
   const [ownerAssignEmail, setOwnerAssignEmail] = useState<string | null>(null);
   const [ownerPassword, setOwnerPassword] = useState("");
   const [deleteRole, setDeleteRole] = useState<string | null>(null);
+  const [upgradePlugin, setUpgradePlugin] = useState<PluginRow | null>(null);
+  const [upgradeFilename, setUpgradeFilename] = useState("");
+  const [unloadPlugin, setUnloadPlugin] = useState<PluginRow | null>(null);
   const [editingCode, setEditingCode] = useState<string | null>(null);
   const [roleCode, setRoleCode] = useState("");
   const [roleDescription, setRoleDescription] = useState("");
@@ -464,6 +478,90 @@ export default function SettingsPage() {
       setMsg(null);
       setErr(
         `Plugin was not loaded. ${apiErr}. Check the filename, then try again.`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmUpgrade() {
+    const s = loadSession();
+    if (!s || !upgradePlugin || busy) return;
+    const filename = jailedPluginFilename(upgradeFilename);
+    if (!filename) {
+      setMsg(null);
+      setErr(
+        `Plugin was not upgraded. ${PLUGIN_JAIL_ERR}. The previous plugin stays active if the health check failed.`,
+      );
+      try {
+        await refreshPlugins(s.token);
+      } catch {
+        setPluginsError(true);
+      }
+      return;
+    }
+    const previousId = upgradePlugin.id;
+    setBusy(true);
+    try {
+      const out = await api<{ id?: unknown; version?: unknown }>(
+        `/v1/plugins/${encodeURIComponent(previousId)}/upgrade`,
+        {
+          method: "POST",
+          token: s.token,
+          body: JSON.stringify({ filename }),
+        },
+      );
+      setUpgradePlugin(null);
+      setUpgradeFilename("");
+      try {
+        const rows = await refreshPlugins(s.token);
+        setMsg(upgradedPluginNotice(out, rows, previousId));
+        setErr(null);
+      } catch {
+        setPluginsError(true);
+        setErr(PLUGIN_LIST_LOAD_ERR);
+      }
+    } catch (err) {
+      const apiErr = err instanceof Error ? err.message : "upgrade failed";
+      setMsg(null);
+      setErr(
+        `Plugin was not upgraded. ${apiErr}. The previous plugin stays active if the health check failed.`,
+      );
+      try {
+        await refreshPlugins(s.token);
+      } catch {
+        setPluginsError(true);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmUnload() {
+    const s = loadSession();
+    if (!s || !unloadPlugin || busy) return;
+    const id = unloadPlugin.id;
+    const kind = pluginCell(unloadPlugin.kind);
+    setBusy(true);
+    try {
+      await api(`/v1/plugins/${encodeURIComponent(id)}/unload`, {
+        method: "POST",
+        token: s.token,
+      });
+      setUnloadPlugin(null);
+      try {
+        await refreshPlugins(s.token);
+        setMsg(`Unloaded ${id}. The ${kind} slot uses the default plugin.`);
+        setErr(null);
+      } catch {
+        setPluginsError(true);
+        setErr(PLUGIN_LIST_LOAD_ERR);
+      }
+    } catch (err) {
+      const apiErr = err instanceof Error ? err.message : "unload failed";
+      setMsg(null);
+      setErr(
+        `Plugin was not unloaded. ${apiErr}. Tax, payment, and fulfillment slots cannot stay empty.`,
       );
     } finally {
       setBusy(false);
@@ -844,6 +942,35 @@ export default function SettingsPage() {
         }
         return "—";
       },
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      cell: (r) => (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setUpgradePlugin(r);
+              setUpgradeFilename("");
+            }}
+          >
+            Upgrade plugin
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            disabled={busy}
+            onClick={() => setUnloadPlugin(r)}
+          >
+            Unload plugin
+          </Button>
+        </div>
+      ),
     },
   ];
 
@@ -1291,6 +1418,79 @@ export default function SettingsPage() {
                 }}
               >
                 Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog
+          open={upgradePlugin !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              setUpgradePlugin(null);
+              setUpgradeFilename("");
+            }
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Upgrade plugin</AlertDialogTitle>
+              <AlertDialogDescription>
+                {upgradePlugin
+                  ? `Load a new .wasm filename for ${upgradePlugin.id}. A failed health check keeps the current plugin.`
+                  : "Load a new .wasm filename. A failed health check keeps the current plugin."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <Field>
+              <FieldLabel htmlFor="plugin-upgrade-filename">Filename</FieldLabel>
+              <Input
+                id="plugin-upgrade-filename"
+                value={upgradeFilename}
+                onChange={(e) => setUpgradeFilename(e.target.value)}
+                placeholder="tax-percent.wasm"
+                autoComplete="off"
+                className="overflow-x-auto font-mono text-xs"
+              />
+            </Field>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>Keep current plugin</AlertDialogCancel>
+              <Button
+                type="button"
+                disabled={busy || !upgradeFilename.trim() || !upgradePlugin}
+                onClick={() => void confirmUpgrade()}
+              >
+                Upgrade plugin
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog
+          open={unloadPlugin !== null}
+          onOpenChange={(open) => {
+            if (!open) setUnloadPlugin(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Unload plugin</AlertDialogTitle>
+              <AlertDialogDescription>
+                {unloadPlugin
+                  ? `Unload ${unloadPlugin.id}? The ${pluginCell(unloadPlugin.kind)} slot falls back to the default plugin. Plugin tables stay.`
+                  : "Unload this plugin? The slot falls back to the default plugin. Plugin tables stay."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>Keep plugin loaded</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={busy || !unloadPlugin}
+                onClick={(event) => {
+                  event.preventDefault();
+                  void confirmUnload();
+                }}
+              >
+                Unload plugin
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
