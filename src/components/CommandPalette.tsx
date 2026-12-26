@@ -16,13 +16,13 @@ type JumpItem = {
 
 const DESK_ITEMS: readonly JumpItem[] = [
   { label: "Overview", group: "Workspace", href: "/overview", keywords: "home dashboard health metrics" },
-  { label: "Products", group: "Catalog", href: "/products", keywords: "sku catalog variants", perm: "catalog:read" },
+  { label: "Products", group: "Catalog", href: "/products", keywords: "sku catalog variants", anyOf: ["catalog:read", "catalog:write"] },
   { label: "Inventory", group: "Catalog", href: "/inventory", keywords: "stock warehouse holds", anyOf: ["stock:read", "stock:write"] },
-  { label: "Orders", group: "Orders", href: "/orders", keywords: "tickets sales list", perm: "orders:read" },
-  { label: "Payments", group: "Orders", href: "/payments", keywords: "capture pay", perm: "orders:read" },
-  { label: "Fulfillment", group: "Orders", href: "/fulfillment", keywords: "ship pack fulfill", perm: "orders:read" },
+  { label: "Orders", group: "Orders", href: "/orders", keywords: "tickets sales list", anyOf: ["orders:read", "orders:write"] },
+  { label: "Payments", group: "Orders", href: "/payments", keywords: "capture pay", anyOf: ["orders:read", "orders:write", "payments:approve"] },
+  { label: "Fulfillment", group: "Orders", href: "/fulfillment", keywords: "ship pack fulfill", anyOf: ["orders:read", "orders:write", "fulfillment:approve"] },
   { label: "Returns", group: "Orders", href: "/returns", keywords: "refund rma return", anyOf: ["returns:read", "returns:write"] },
-  { label: "Customers", group: "Operations", href: "/customers", keywords: "shoppers", perm: "customers:read" },
+  { label: "Customers", group: "Operations", href: "/customers", keywords: "shoppers", anyOf: ["customers:read", "customers:write"] },
   { label: "Audit", group: "Operations", href: "/audit", keywords: "events logs trail", perm: "audit:read" },
   {
     label: "Settings & Themes",

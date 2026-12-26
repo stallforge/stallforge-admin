@@ -9,7 +9,7 @@ import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
 import { StatTile } from "@/components/ui/StatTile";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { api, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
+import { api, hasAnyPerm, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
 import { money } from "@/lib/utils";
 
 type Order = { id: string; state: string; total_minor: number; location: string };
@@ -21,8 +21,9 @@ export default function PaymentsPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const canRead = hasPerm(session, "orders:read");
+  const canRead = hasAnyPerm(session, ["orders:read", "orders:write", "payments:approve"]);
   const canWrite = hasPerm(session, "orders:write");
+  const canApprove = hasPerm(session, "payments:approve");
 
   useEffect(() => {
     const stored = loadSession();
@@ -47,6 +48,26 @@ export default function PaymentsPage() {
     if (!ready || !canRead) return;
     void refresh().catch((e) => setErr(String(e.message ?? e)));
   }, [ready, canRead, refresh]);
+
+  async function approveOnly(id: string) {
+    const s = loadSession() ?? session;
+    if (!s) return;
+    try {
+      const init = await api<{ session_id: string }>(`/v1/orders/${id}/pay/initiate`, {
+        method: "POST",
+        token: s.token,
+      });
+      await api(`/v1/payments/${init.session_id}/approve`, {
+        method: "POST",
+        token: s.token,
+      });
+      setMsg(`Approved ${id}`);
+      setErr(null);
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "approve failed");
+    }
+  }
 
   async function capture(id: string) {
     const s = loadSession() ?? session;
@@ -85,6 +106,10 @@ export default function PaymentsPage() {
           canWrite ? (
             <Button type="button" size="sm" onClick={() => void capture(r.id)}>
               Capture
+            </Button>
+          ) : canApprove ? (
+            <Button type="button" size="sm" onClick={() => void approveOnly(r.id)}>
+              Approve
             </Button>
           ) : null
         ) : (

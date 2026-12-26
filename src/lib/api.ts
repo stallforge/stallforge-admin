@@ -109,8 +109,15 @@ type MePayload = {
   permissions?: unknown;
 };
 
+let refreshFailed = false;
+
+export function sessionRefreshFailed(): boolean {
+  return refreshFailed;
+}
+
 /** Confirm stored token still works against the live kernel. */
 export async function validateSession(s: Session): Promise<boolean> {
+  refreshFailed = false;
   const stored = loadSession() ?? s;
   const saved = Array.isArray(stored.permissions)
     ? stored.permissions
@@ -137,6 +144,7 @@ export async function validateSession(s: Session): Promise<boolean> {
       return false;
     }
     // Later failed me: keep the last saved list. Never write empty over a saved list.
+    refreshFailed = true;
     const permissions = nextSessionPermissions(saved, false, undefined);
     if (Array.isArray(saved)) {
       const current = loadSession();

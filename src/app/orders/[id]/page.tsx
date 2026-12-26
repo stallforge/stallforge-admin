@@ -38,7 +38,11 @@ export default function OrderDetailPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const canRead = hasPerm(session, "orders:read");
+  const canRead =
+    hasPerm(session, "orders:read") ||
+    hasPerm(session, "orders:write") ||
+    hasPerm(session, "payments:approve") ||
+    hasPerm(session, "fulfillment:approve");
   const canWrite = hasPerm(session, "orders:write");
 
   useEffect(() => {

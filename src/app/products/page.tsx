@@ -47,8 +47,9 @@ export default function ProductsPage() {
     qty: "10",
   });
 
-  const canRead = hasPerm(session, "catalog:read");
+  const canRead = hasPerm(session, "catalog:read") || hasPerm(session, "catalog:write");
   const canWrite = hasPerm(session, "catalog:write");
+  const canCheckout = hasPerm(session, "orders:write");
 
   useEffect(() => {
     const stored = loadSession();
@@ -161,20 +162,21 @@ export default function ProductsPage() {
       key: "actions",
       header: "",
       className: "text-right",
-      cell: (r) => (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            void quickBuy(r.id);
-          }}
-        >
-          <ShoppingBag data-icon="inline-start" />
-          Checkout
-        </Button>
-      ),
+      cell: (r) =>
+        canCheckout ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              void quickBuy(r.id);
+            }}
+          >
+            <ShoppingBag data-icon="inline-start" />
+            Checkout
+          </Button>
+        ) : null,
     },
   ];
 

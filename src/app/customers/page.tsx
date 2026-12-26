@@ -9,7 +9,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
-import { api, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
+import { api, hasAnyPerm, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
 
 type Customer = { id: string; email: string; name: string };
 
@@ -22,7 +22,7 @@ export default function CustomersPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const canRead = hasPerm(session, "customers:read");
+  const canRead = hasAnyPerm(session, ["customers:read", "customers:write"]);
   const canWrite = hasPerm(session, "customers:write");
 
   useEffect(() => {

@@ -10,7 +10,7 @@ import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { api, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
+import { api, hasAnyPerm, loadSession, validateSession, type Session } from "@/lib/api";
 import { money } from "@/lib/utils";
 
 type Order = {
@@ -30,7 +30,7 @@ export default function OrdersPage() {
   const [filter, setFilter] = useState("all");
   const [err, setErr] = useState<string | null>(null);
 
-  const canRead = hasPerm(session, "orders:read");
+  const canRead = hasAnyPerm(session, ["orders:read", "orders:write"]);
 
   useEffect(() => {
     const stored = loadSession();

@@ -26,6 +26,7 @@ import {
   hasAnyPerm,
   hasPerm,
   loadSession,
+  sessionRefreshFailed,
   validateSession,
   type Session,
 } from "@/lib/api";
@@ -46,7 +47,12 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Catalog",
     items: [
-      { href: "/products", label: "Products", Icon: Package, perm: "catalog:read" },
+      {
+        href: "/products",
+        label: "Products",
+        Icon: Package,
+        anyOf: ["catalog:read", "catalog:write"],
+      },
       {
         href: "/inventory",
         label: "Inventory",
@@ -58,9 +64,24 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Orders",
     items: [
-      { href: "/orders", label: "Orders", Icon: ShoppingCart, perm: "orders:read" },
-      { href: "/payments", label: "Payments", Icon: CreditCard, perm: "orders:read" },
-      { href: "/fulfillment", label: "Fulfillment", Icon: Truck, perm: "orders:read" },
+      {
+        href: "/orders",
+        label: "Orders",
+        Icon: ShoppingCart,
+        anyOf: ["orders:read", "orders:write"],
+      },
+      {
+        href: "/payments",
+        label: "Payments",
+        Icon: CreditCard,
+        anyOf: ["orders:read", "orders:write", "payments:approve"],
+      },
+      {
+        href: "/fulfillment",
+        label: "Fulfillment",
+        Icon: Truck,
+        anyOf: ["orders:read", "orders:write", "fulfillment:approve"],
+      },
       {
         href: "/returns",
         label: "Returns",
@@ -72,7 +93,12 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Operations",
     items: [
-      { href: "/customers", label: "Customers", Icon: Users, perm: "customers:read" },
+      {
+        href: "/customers",
+        label: "Customers",
+        Icon: Users,
+        anyOf: ["customers:read", "customers:write"],
+      },
       { href: "/audit", label: "Audit", Icon: ScrollText, perm: "audit:read" },
       {
         href: "/settings",
@@ -119,6 +145,7 @@ export function AppShell({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [health, setHealth] = useState<{ ok: boolean; version: string } | null>(null);
+  const [refreshErr, setRefreshErr] = useState<string | null>(null);
 
   useEffect(() => {
     const s = loadSession();
@@ -133,6 +160,11 @@ export function AppShell({
         return;
       }
       setSession(loadSession() ?? s);
+      setRefreshErr(
+        sessionRefreshFailed()
+          ? "Could not refresh permissions. Showing the last saved list."
+          : null,
+      );
     });
   }, [router]);
 
@@ -409,6 +441,11 @@ export function AppShell({
               ) : null}
             </div>
           </div>
+          {refreshErr ? (
+            <p className="text-[14px] text-[var(--admin-error-fg)]" role="alert">
+              {refreshErr}
+            </p>
+          ) : null}
           {children}
         </div>
       </div>
