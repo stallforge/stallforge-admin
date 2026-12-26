@@ -66,6 +66,52 @@ type RoleRow = {
   locked: boolean;
   permissions: string[];
 };
+type PluginRow = {
+  id: string;
+  version?: string;
+  kind?: string;
+  active?: boolean;
+  health?: boolean | string;
+};
+
+const PLUGIN_LIST_LOAD_ERR =
+  "Could not load plugins. Confirm the kernel is running at the API base, then retry.";
+
+function pluginCell(value: string | undefined): string {
+  return typeof value === "string" && value.length > 0 ? value : "—";
+}
+
+function pluginRowsFromBody(body: unknown): PluginRow[] {
+  let raw: unknown[] | null = null;
+  if (
+    body &&
+    typeof body === "object" &&
+    Array.isArray((body as { plugins?: unknown }).plugins)
+  ) {
+    raw = (body as { plugins: unknown[] }).plugins;
+  } else if (Array.isArray(body)) {
+    raw = body;
+  } else {
+    throw new Error(PLUGIN_LIST_LOAD_ERR);
+  }
+  const rows: PluginRow[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id !== "string") continue;
+    rows.push({
+      id: rec.id,
+      version: typeof rec.version === "string" ? rec.version : undefined,
+      kind: typeof rec.kind === "string" ? rec.kind : undefined,
+      active: typeof rec.active === "boolean" ? rec.active : undefined,
+      health:
+        typeof rec.health === "boolean" || typeof rec.health === "string"
+          ? rec.health
+          : undefined,
+    });
+  }
+  return rows;
+}
 
 const PERMISSION_GROUPS: { title: string; keys: string[] }[] = [
   {
@@ -131,6 +177,9 @@ export default function SettingsPage() {
   const [principal, setPrincipal] = useState("user");
   const [users, setUsers] = useState<UserRow[]>([]);
   const [roles, setRoles] = useState<RoleRow[]>([]);
+  const [plugins, setPlugins] = useState<PluginRow[]>([]);
+  const [pluginsLoading, setPluginsLoading] = useState(false);
+  const [pluginsError, setPluginsError] = useState(false);
   const [catalog, setCatalog] = useState<string[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [draftRole, setDraftRole] = useState<Record<string, string>>({});
@@ -151,7 +200,8 @@ export default function SettingsPage() {
   const canConnection = hasPerm(session, "settings:write");
   const canUsers = hasAnyPerm(session, ["users:admin", "roles:admin"]);
   const canRoles = hasPerm(session, "roles:admin");
-  const canOpen = canConnection || canUsers || canRoles;
+  const canPlugins = hasPerm(session, "plugins:write");
+  const canOpen = canConnection || canUsers || canRoles || canPlugins;
   const ownerCaller = isOwnerCaller(session);
 
   const pickerRoles = useMemo(() => {
@@ -241,7 +291,8 @@ export default function SettingsPage() {
     if (!tab) {
       if (canConnection) setTab("connection");
       else if (canUsers) setTab("users");
-      else setTab("roles");
+      else if (canRoles) setTab("roles");
+      else setTab("plugins");
     }
     const token = session.token;
     void (async () => {
@@ -270,6 +321,33 @@ export default function SettingsPage() {
     refreshRoles,
     refreshCatalog,
   ]);
+
+  useEffect(() => {
+    if (!ready || !session || !canPlugins) return;
+    if (tab !== "plugins") return;
+    const token = session.token;
+    let cancelled = false;
+    setPluginsLoading(true);
+    setPluginsError(false);
+    void (async () => {
+      try {
+        const body = await api<unknown>("/v1/plugins", { token });
+        if (cancelled) return;
+        setPlugins(pluginRowsFromBody(body));
+        setErr(null);
+      } catch {
+        if (cancelled) return;
+        setPlugins([]);
+        setPluginsError(true);
+        setErr(PLUGIN_LIST_LOAD_ERR);
+      } finally {
+        if (!cancelled) setPluginsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, session, canPlugins, tab]);
 
   function selectPreset(preset: AdminPreset) {
     applyPreset(preset);
@@ -608,9 +686,49 @@ export default function SettingsPage() {
 
   const catalogGroups = groupedCatalog(catalog);
 
+  const pluginColumns: Column<PluginRow>[] = [
+    {
+      key: "id",
+      header: "Id",
+      cell: (r) => <span className="font-mono text-xs">{r.id}</span>,
+    },
+    {
+      key: "version",
+      header: "Version",
+      cell: (r) => <span className="font-mono text-xs">{pluginCell(r.version)}</span>,
+    },
+    {
+      key: "kind",
+      header: "Kind",
+      cell: (r) => <span className="font-mono text-xs">{pluginCell(r.kind)}</span>,
+    },
+    {
+      key: "active",
+      header: "Active",
+      cell: (r) =>
+        typeof r.active === "boolean" ? (
+          <StatusBadge>{r.active ? "Active" : "Inactive"}</StatusBadge>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      key: "health",
+      header: "Health",
+      cell: (r) => {
+        if (r.health === true) return <StatusBadge>Healthy</StatusBadge>;
+        if (r.health === false) return <StatusBadge>Unhealthy</StatusBadge>;
+        if (typeof r.health === "string" && r.health.length > 0) {
+          return <StatusBadge>{r.health}</StatusBadge>;
+        }
+        return "—";
+      },
+    },
+  ];
+
   if (ready && session && !canOpen) {
     return (
-      <AppShell title="Settings" subtitle="Connection, users, and roles">
+      <AppShell title="Settings" subtitle="Connection, users, roles, and plugins">
         <PageBody>
           <Notice err="Forbidden. You do not have permission to open Settings." />
         </PageBody>
@@ -619,7 +737,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <AppShell title="Settings" subtitle="Connection, users, and roles">
+    <AppShell title="Settings" subtitle="Connection, users, roles, and plugins">
       <PageBody>
         <Notice err={err} msg={msg} />
         {ready && canOpen ? (
@@ -628,6 +746,7 @@ export default function SettingsPage() {
               {canConnection ? <TabsTrigger value="connection">Connection</TabsTrigger> : null}
               {canUsers ? <TabsTrigger value="users">Users</TabsTrigger> : null}
               {canRoles ? <TabsTrigger value="roles">Roles</TabsTrigger> : null}
+              {canPlugins ? <TabsTrigger value="plugins">Plugins</TabsTrigger> : null}
             </TabsList>
 
             {canConnection ? (
@@ -880,6 +999,22 @@ export default function SettingsPage() {
                     </CardFooter>
                   </form>
                 </Card>
+              </TabsContent>
+            ) : null}
+
+            {canPlugins ? (
+              <TabsContent value="plugins" className="flex flex-col gap-6 pt-4">
+                {pluginsLoading ? (
+                  <p className="text-[14px] leading-[1.5] text-[var(--admin-muted)]">
+                    Loading plugins…
+                  </p>
+                ) : pluginsError ? null : (
+                  <DataTable
+                    columns={pluginColumns}
+                    rows={plugins}
+                    empty="No plugins yet"
+                  />
+                )}
               </TabsContent>
             ) : null}
           </Tabs>

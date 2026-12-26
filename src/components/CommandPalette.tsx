@@ -28,8 +28,8 @@ const DESK_ITEMS: readonly JumpItem[] = [
     label: "Settings & Themes",
     group: "Operations",
     href: "/settings",
-    keywords: "appearance presets light dark",
-    anyOf: ["settings:write", "users:admin", "roles:admin"],
+    keywords: "appearance presets light dark plugins",
+    anyOf: ["settings:write", "users:admin", "roles:admin", "plugins:write"],
   },
 ];
 

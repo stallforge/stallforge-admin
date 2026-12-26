@@ -104,7 +104,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         href: "/settings",
         label: "Settings",
         Icon: Settings,
-        anyOf: ["settings:write", "users:admin", "roles:admin"],
+        anyOf: ["settings:write", "users:admin", "roles:admin", "plugins:write"],
       },
     ],
   },

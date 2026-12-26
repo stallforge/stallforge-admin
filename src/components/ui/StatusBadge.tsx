@@ -1,5 +1,5 @@
 function toneFor(state: string) {
-  if (state === "Cancelled" || state === "Rejected") {
+  if (state === "Cancelled" || state === "Rejected" || state === "Unhealthy") {
     return {
       pill: "bg-[var(--admin-error-bg)] text-[var(--admin-error-fg)]",
       dot: "bg-[var(--admin-error-fg)]",
@@ -17,7 +17,13 @@ function toneFor(state: string) {
       dot: "bg-[var(--admin-info-fg)]",
     };
   }
-  if (state === "Paid" || state === "Fulfilled" || state === "Received" || state === "Active") {
+  if (
+    state === "Paid" ||
+    state === "Fulfilled" ||
+    state === "Received" ||
+    state === "Active" ||
+    state === "Healthy"
+  ) {
     return {
       pill: "bg-[var(--admin-success-bg)] text-[var(--admin-success-fg)]",
       dot: "bg-[var(--admin-success-fg)]",
