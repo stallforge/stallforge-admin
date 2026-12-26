@@ -378,6 +378,10 @@ export default function SettingsPage() {
         setTab("plugins");
       }
     }
+  }, [ready, session, canOpen, canConnection, canUsers, canRoles, tab]);
+
+  useEffect(() => {
+    if (!ready || !session || !canOpen) return;
     const token = session.token;
     void (async () => {
       try {
@@ -390,21 +394,10 @@ export default function SettingsPage() {
           await refreshCatalog(token);
         }
       } catch (e) {
-        setErr(e instanceof Error ? e.message : "load failed");
+        setErr((prev) => prev ?? (e instanceof Error ? e.message : "load failed"));
       }
     })();
-  }, [
-    ready,
-    session,
-    canOpen,
-    canConnection,
-    canUsers,
-    canRoles,
-    tab,
-    refreshUsers,
-    refreshRoles,
-    refreshCatalog,
-  ]);
+  }, [ready, session, canOpen, canUsers, canRoles, refreshUsers, refreshRoles, refreshCatalog]);
 
   useEffect(() => {
     if (!ready || !session || !canPlugins) return;
