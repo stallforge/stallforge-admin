@@ -3,35 +3,54 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { gsap, MOTION, prefersReducedMotion, useGSAP } from "@/lib/motion";
+import { hasAnyPerm, hasPerm, type Session } from "@/lib/api";
 
 type JumpItem = {
   label: string;
   group: string;
   href: string;
   keywords: string;
+  perm?: string;
+  anyOf?: readonly string[];
 };
 
 const DESK_ITEMS: readonly JumpItem[] = [
   { label: "Overview", group: "Workspace", href: "/overview", keywords: "home dashboard health metrics" },
-  { label: "Products", group: "Catalog", href: "/products", keywords: "sku catalog variants" },
-  { label: "Inventory", group: "Catalog", href: "/inventory", keywords: "stock warehouse holds" },
-  { label: "Orders", group: "Orders", href: "/orders", keywords: "tickets sales list" },
-  { label: "Payments", group: "Orders", href: "/payments", keywords: "capture pay" },
-  { label: "Fulfillment", group: "Orders", href: "/fulfillment", keywords: "ship pack fulfill" },
-  { label: "Returns", group: "Orders", href: "/returns", keywords: "refund rma return" },
-  { label: "Customers", group: "Operations", href: "/customers", keywords: "shoppers" },
-  { label: "Audit", group: "Operations", href: "/audit", keywords: "events logs trail" },
-  { label: "Settings & Themes", group: "Operations", href: "/settings", keywords: "appearance presets light dark" },
+  { label: "Products", group: "Catalog", href: "/products", keywords: "sku catalog variants", perm: "catalog:read" },
+  { label: "Inventory", group: "Catalog", href: "/inventory", keywords: "stock warehouse holds", anyOf: ["stock:read", "stock:write"] },
+  { label: "Orders", group: "Orders", href: "/orders", keywords: "tickets sales list", perm: "orders:read" },
+  { label: "Payments", group: "Orders", href: "/payments", keywords: "capture pay", perm: "orders:read" },
+  { label: "Fulfillment", group: "Orders", href: "/fulfillment", keywords: "ship pack fulfill", perm: "orders:read" },
+  { label: "Returns", group: "Orders", href: "/returns", keywords: "refund rma return", anyOf: ["returns:read", "returns:write"] },
+  { label: "Customers", group: "Operations", href: "/customers", keywords: "shoppers", perm: "customers:read" },
+  { label: "Audit", group: "Operations", href: "/audit", keywords: "events logs trail", perm: "audit:read" },
+  {
+    label: "Settings & Themes",
+    group: "Operations",
+    href: "/settings",
+    keywords: "appearance presets light dark",
+    anyOf: ["settings:write", "users:admin", "roles:admin"],
+  },
 ];
+
+function deskVisible(session: Session | null, item: JumpItem): boolean {
+  if (item.href === "/overview") return true;
+  if (!session || !Array.isArray(session.permissions)) return false;
+  if (item.anyOf) return hasAnyPerm(session, item.anyOf);
+  if (item.perm) return hasPerm(session, item.perm);
+  return false;
+}
 
 const ID_RE = /^[a-zA-Z0-9_-]{6,}$/;
 
 export function CommandPalette({
   open,
   onClose,
+  session,
 }: {
   open: boolean;
   onClose: () => void;
+  session: Session | null;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -76,6 +95,7 @@ export function CommandPalette({
   const isId = ID_RE.test(trimmed);
 
   const results = useMemo<JumpItem[]>(() => {
+    const desks = DESK_ITEMS.filter((item) => deskVisible(session, item));
     if (isId) {
       return [
         { label: `Open order ${trimmed}`, group: "Order", href: `/orders/${trimmed}`, keywords: "" },
@@ -83,15 +103,15 @@ export function CommandPalette({
         { label: `Fulfillment for ${trimmed}`, group: "Order", href: `/fulfillment`, keywords: "" },
       ];
     }
-    if (!trimmed) return [...DESK_ITEMS];
+    if (!trimmed) return [...desks];
     const needle = trimmed.toLowerCase();
-    return DESK_ITEMS.filter(
+    return desks.filter(
       (item) =>
         item.label.toLowerCase().includes(needle) ||
         item.group.toLowerCase().includes(needle) ||
         item.keywords.includes(needle),
     );
-  }, [isId, trimmed]);
+  }, [isId, trimmed, session]);
 
   function closePalette() {
     setQuery("");

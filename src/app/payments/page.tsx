@@ -9,15 +9,32 @@ import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
 import { StatTile } from "@/components/ui/StatTile";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { api, loadSession } from "@/lib/api";
+import { api, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
 import { money } from "@/lib/utils";
 
 type Order = { id: string; state: string; total_minor: number; location: string };
 
 export default function PaymentsPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const canRead = hasPerm(session, "orders:read");
+  const canWrite = hasPerm(session, "orders:write");
+
+  useEffect(() => {
+    const stored = loadSession();
+    if (!stored) {
+      setReady(true);
+      return;
+    }
+    void validateSession(stored).finally(() => {
+      setSession(loadSession() ?? stored);
+      setReady(true);
+    });
+  }, []);
 
   const refresh = useCallback(async () => {
     const s = loadSession();
@@ -27,18 +44,19 @@ export default function PaymentsPage() {
   }, []);
 
   useEffect(() => {
+    if (!ready || !canRead) return;
     void refresh().catch((e) => setErr(String(e.message ?? e)));
-  }, [refresh]);
+  }, [ready, canRead, refresh]);
 
   async function capture(id: string) {
-    const s = loadSession();
+    const s = loadSession() ?? session;
     if (!s) return;
     try {
       const init = await api<{ session_id: string }>(`/v1/orders/${id}/pay/initiate`, {
         method: "POST",
         token: s.token,
       });
-      if (s.principal === "owner") {
+      if (hasPerm(s, "payments:approve")) {
         await api(`/v1/payments/${init.session_id}/approve`, {
           method: "POST",
           token: s.token,
@@ -64,14 +82,29 @@ export default function PaymentsPage() {
       className: "text-right",
       cell: (r) =>
         r.state === "Placed" ? (
-          <Button type="button" size="sm" onClick={() => void capture(r.id)}>
-            Capture
-          </Button>
+          canWrite ? (
+            <Button type="button" size="sm" onClick={() => void capture(r.id)}>
+              Capture
+            </Button>
+          ) : null
         ) : (
           <Badge variant="secondary">Settled</Badge>
         ),
     },
   ];
+
+  if (ready && !canRead) {
+    return (
+      <AppShell
+        title="Payments"
+        subtitle="Manual provider — initiate, approve, authorize + capture"
+      >
+        <PageBody>
+          <Notice err="Forbidden. You do not have permission to open Payments." />
+        </PageBody>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -80,25 +113,29 @@ export default function PaymentsPage() {
     >
       <PageBody>
         <Notice err={err} msg={msg} />
-        <div className="grid gap-4 md:grid-cols-3">
-          <StatTile
-            label="Provider"
-            value="pp_manual"
-            hint="Owner approve before authorize"
-          />
-          <StatTile
-            label="Awaiting capture"
-            value={String(orders.filter((o) => o.state === "Placed").length)}
-            emphasis
-            tone="accent"
-          />
-          <StatTile
-            label="Paid"
-            value={String(orders.filter((o) => o.state === "Paid").length)}
-            tone="success"
-          />
-        </div>
-        <DataTable columns={columns} rows={orders} empty="No payable orders" />
+        {ready && canRead ? (
+          <>
+            <div className="grid gap-4 md:grid-cols-3">
+              <StatTile
+                label="Provider"
+                value="pp_manual"
+                hint="Approve before authorize"
+              />
+              <StatTile
+                label="Awaiting capture"
+                value={String(orders.filter((o) => o.state === "Placed").length)}
+                emphasis
+                tone="accent"
+              />
+              <StatTile
+                label="Paid"
+                value={String(orders.filter((o) => o.state === "Paid").length)}
+                tone="success"
+              />
+            </div>
+            <DataTable columns={columns} rows={orders} empty="No payable orders" />
+          </>
+        ) : null}
       </PageBody>
     </AppShell>
   );

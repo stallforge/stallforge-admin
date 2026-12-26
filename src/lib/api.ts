@@ -5,6 +5,9 @@ export type Session = {
   token: string;
   email: string;
   principal: string;
+  permissions?: string[];
+  role?: string;
+  user_id?: string;
 };
 
 const KEY = "sf_admin_session";
@@ -25,6 +28,42 @@ export function saveSession(s: Session) {
 
 export function clearSession() {
   localStorage.removeItem(KEY);
+}
+
+/** Missing or non-array permissions is an empty grant, never a full grant. */
+export function hasPerm(
+  session: Session | null | undefined,
+  key: string,
+): boolean {
+  const list = session?.permissions;
+  if (!Array.isArray(list)) return false;
+  return list.includes(key);
+}
+
+export function hasAnyPerm(
+  session: Session | null | undefined,
+  keys: readonly string[],
+): boolean {
+  return keys.some((key) => hasPerm(session, key));
+}
+
+/**
+ * Paint helper for /v1/auth/me refresh.
+ * meOk + array → that list. Failed me + saved array → saved (keep last list).
+ * Missing saved → empty. Never treat a missing list as full access.
+ */
+export function nextSessionPermissions(
+  saved: unknown,
+  meOk: boolean,
+  mePermissions: unknown,
+): string[] {
+  if (meOk && Array.isArray(mePermissions)) {
+    return mePermissions.filter((item): item is string => typeof item === "string");
+  }
+  if (Array.isArray(saved)) {
+    return saved.filter((item): item is string => typeof item === "string");
+  }
+  return [];
 }
 
 export class ApiError extends Error {
@@ -62,12 +101,51 @@ export async function api<T>(
   return data as T;
 }
 
+type MePayload = {
+  email?: string;
+  principal?: string;
+  role?: string;
+  user_id?: string;
+  permissions?: unknown;
+};
+
 /** Confirm stored token still works against the live kernel. */
 export async function validateSession(s: Session): Promise<boolean> {
+  const stored = loadSession() ?? s;
+  const saved = Array.isArray(stored.permissions)
+    ? stored.permissions
+    : Array.isArray(s.permissions)
+      ? s.permissions
+      : undefined;
   try {
-    await api("/v1/auth/me", { token: s.token });
+    const me = await api<MePayload>("/v1/auth/me", { token: s.token });
+    const permissions = nextSessionPermissions(saved, true, me.permissions);
+    const next: Session = {
+      ...stored,
+      token: stored.token || s.token,
+      email: typeof me.email === "string" ? me.email : stored.email,
+      principal:
+        typeof me.principal === "string" ? me.principal : stored.principal,
+      permissions,
+    };
+    if (typeof me.role === "string") next.role = me.role;
+    if (typeof me.user_id === "string") next.user_id = me.user_id;
+    saveSession(next);
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      return false;
+    }
+    // Later failed me: keep the last saved list. Never write empty over a saved list.
+    const permissions = nextSessionPermissions(saved, false, undefined);
+    if (Array.isArray(saved)) {
+      const current = loadSession();
+      if (current) {
+        saveSession({ ...current, permissions });
+      }
+      return true;
+    }
+    // First load with no saved list: empty grant. Token is not 401, stay signed in.
+    return true;
   }
 }

@@ -9,16 +9,33 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
-import { api, loadSession } from "@/lib/api";
+import { api, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
 
 type Customer = { id: string; email: string; name: string };
 
 export default function CustomersPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
   const [rows, setRows] = useState<Customer[]>([]);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const canRead = hasPerm(session, "customers:read");
+  const canWrite = hasPerm(session, "customers:write");
+
+  useEffect(() => {
+    const stored = loadSession();
+    if (!stored) {
+      setReady(true);
+      return;
+    }
+    void validateSession(stored).finally(() => {
+      setSession(loadSession() ?? stored);
+      setReady(true);
+    });
+  }, []);
 
   const refresh = useCallback(async () => {
     const s = loadSession();
@@ -28,8 +45,9 @@ export default function CustomersPage() {
   }, []);
 
   useEffect(() => {
+    if (!ready || !canRead) return;
     void refresh().catch((e) => setErr(String(e.message ?? e)));
-  }, [refresh]);
+  }, [ready, canRead, refresh]);
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
@@ -57,39 +75,55 @@ export default function CustomersPage() {
     { key: "email", header: "Email", cell: (r) => r.email },
   ];
 
+  if (ready && !canRead) {
+    return (
+      <AppShell title="Customers" subtitle="Shoppers linked to orders">
+        <PageBody>
+          <Notice err="Forbidden. You do not have permission to open Customers." />
+        </PageBody>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell title="Customers" subtitle="Shoppers linked to orders">
       <PageBody>
         <Notice err={err} msg={msg} />
-        <Card className="mb-6">
-          <CardContent>
-            <form onSubmit={onCreate}>
-              <FieldGroup className="flex flex-row flex-wrap items-end gap-3">
-                <Field className="w-48">
-                  <FieldLabel htmlFor="name">Name</FieldLabel>
-                  <Input
-                    id="name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                  />
-                </Field>
-                <Field className="w-56">
-                  <FieldLabel htmlFor="email">Email</FieldLabel>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </Field>
-                <Button type="submit">Add customer</Button>
-              </FieldGroup>
-            </form>
-          </CardContent>
-        </Card>
-        <DataTable columns={columns} rows={rows} empty="No customers yet" />
+        {ready && canRead ? (
+          <>
+            {canWrite ? (
+              <Card className="mb-6">
+                <CardContent>
+                  <form onSubmit={onCreate}>
+                    <FieldGroup className="flex flex-row flex-wrap items-end gap-3">
+                      <Field className="w-48">
+                        <FieldLabel htmlFor="name">Name</FieldLabel>
+                        <Input
+                          id="name"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          required
+                        />
+                      </Field>
+                      <Field className="w-56">
+                        <FieldLabel htmlFor="email">Email</FieldLabel>
+                        <Input
+                          id="email"
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          required
+                        />
+                      </Field>
+                      <Button type="submit">Add customer</Button>
+                    </FieldGroup>
+                  </form>
+                </CardContent>
+              </Card>
+            ) : null}
+            <DataTable columns={columns} rows={rows} empty="No customers yet" />
+          </>
+        ) : null}
       </PageBody>
     </AppShell>
   );

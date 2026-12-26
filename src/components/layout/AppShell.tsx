@@ -19,9 +19,26 @@ import {
   Warehouse,
 } from "lucide-react";
 import { CommandPalette } from "@/components/CommandPalette";
-import { API_BASE, clearSession, loadSession, type Session } from "@/lib/api";
+import {
+  API_BASE,
+  api,
+  clearSession,
+  hasAnyPerm,
+  hasPerm,
+  loadSession,
+  validateSession,
+  type Session,
+} from "@/lib/api";
 
-const NAV_GROUPS = [
+type NavItem = {
+  href: string;
+  label: string;
+  Icon: typeof LayoutDashboard;
+  perm?: string;
+  anyOf?: readonly string[];
+};
+
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Workspace",
     items: [{ href: "/overview", label: "Overview", Icon: LayoutDashboard }],
@@ -29,28 +46,51 @@ const NAV_GROUPS = [
   {
     title: "Catalog",
     items: [
-      { href: "/products", label: "Products", Icon: Package },
-      { href: "/inventory", label: "Inventory", Icon: Warehouse },
+      { href: "/products", label: "Products", Icon: Package, perm: "catalog:read" },
+      {
+        href: "/inventory",
+        label: "Inventory",
+        Icon: Warehouse,
+        anyOf: ["stock:read", "stock:write"],
+      },
     ],
   },
   {
     title: "Orders",
     items: [
-      { href: "/orders", label: "Orders", Icon: ShoppingCart },
-      { href: "/payments", label: "Payments", Icon: CreditCard },
-      { href: "/fulfillment", label: "Fulfillment", Icon: Truck },
-      { href: "/returns", label: "Returns", Icon: RotateCcw },
+      { href: "/orders", label: "Orders", Icon: ShoppingCart, perm: "orders:read" },
+      { href: "/payments", label: "Payments", Icon: CreditCard, perm: "orders:read" },
+      { href: "/fulfillment", label: "Fulfillment", Icon: Truck, perm: "orders:read" },
+      {
+        href: "/returns",
+        label: "Returns",
+        Icon: RotateCcw,
+        anyOf: ["returns:read", "returns:write"],
+      },
     ],
   },
   {
     title: "Operations",
     items: [
-      { href: "/customers", label: "Customers", Icon: Users },
-      { href: "/audit", label: "Audit", Icon: ScrollText },
-      { href: "/settings", label: "Settings", Icon: Settings },
+      { href: "/customers", label: "Customers", Icon: Users, perm: "customers:read" },
+      { href: "/audit", label: "Audit", Icon: ScrollText, perm: "audit:read" },
+      {
+        href: "/settings",
+        label: "Settings",
+        Icon: Settings,
+        anyOf: ["settings:write", "users:admin", "roles:admin"],
+      },
     ],
   },
 ];
+
+function navItemVisible(session: Session | null, item: NavItem): boolean {
+  if (item.href === "/overview") return true;
+  if (!session || !Array.isArray(session.permissions)) return false;
+  if (item.anyOf) return hasAnyPerm(session, item.anyOf);
+  if (item.perm) return hasPerm(session, item.perm);
+  return false;
+}
 
 const ALL_DESKS = NAV_GROUPS.flatMap((group) =>
   group.items.map((item) => ({ ...item, group: group.title })),
@@ -87,6 +127,13 @@ export function AppShell({
       return;
     }
     setSession(s);
+    void validateSession(s).then((ok) => {
+      if (!ok) {
+        router.replace("/");
+        return;
+      }
+      setSession(loadSession() ?? s);
+    });
   }, [router]);
 
   useEffect(() => {
@@ -136,39 +183,51 @@ export function AppShell({
     ) ?? { label: title, group: "Workspace" };
 
   function renderNavItems(onLinkClick?: () => void, isCompact = false) {
-    return NAV_GROUPS.map((group) => (
-      <div key={group.title} className="flex flex-col gap-0.5">
-        {!isCompact ? (
-          <span className="px-2.5 pb-1.5 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--admin-muted)]">
-            {group.title}
-          </span>
-        ) : null}
-        {group.items.map(({ href, label, Icon }) => {
-          const active = pathname === href || pathname.startsWith(`${href}/`);
-          return (
-            <Link
-              key={href}
-              href={href}
-              onClick={onLinkClick}
-              title={isCompact ? label : undefined}
-              className={`group flex min-h-[38px] items-center gap-2.5 rounded-[var(--admin-radius-control)] px-2.5 py-2 text-[13.5px] font-medium transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--admin-accent)] ${
-                isCompact ? "justify-center" : ""
-              } ${
-                active
-                  ? "bg-[var(--admin-accent-soft)] font-semibold text-[var(--admin-accent)]"
-                  : "text-[var(--admin-ink-2)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-ink)]"
-              }`}
-            >
-              <Icon size={16} />
-              {!isCompact ? <span className="truncate">{label}</span> : null}
-            </Link>
-          );
-        })}
-      </div>
-    ));
+    return NAV_GROUPS.map((group) => {
+      const items = group.items.filter((item) => navItemVisible(session, item));
+      if (items.length === 0) return null;
+      return (
+        <div key={group.title} className="flex flex-col gap-0.5">
+          {!isCompact ? (
+            <span className="px-2.5 pb-1.5 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--admin-muted)]">
+              {group.title}
+            </span>
+          ) : null}
+          {items.map(({ href, label, Icon }) => {
+            const active = pathname === href || pathname.startsWith(`${href}/`);
+            return (
+              <Link
+                key={href}
+                href={href}
+                onClick={onLinkClick}
+                title={isCompact ? label : undefined}
+                className={`group flex min-h-[38px] items-center gap-2.5 rounded-[var(--admin-radius-control)] px-2.5 py-2 text-[13.5px] font-medium transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--admin-accent)] ${
+                  isCompact ? "justify-center" : ""
+                } ${
+                  active
+                    ? "bg-[var(--admin-accent-soft)] font-semibold text-[var(--admin-accent)]"
+                    : "text-[var(--admin-ink-2)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-ink)]"
+                }`}
+              >
+                <Icon size={16} />
+                {!isCompact ? <span className="truncate">{label}</span> : null}
+              </Link>
+            );
+          })}
+        </div>
+      );
+    });
   }
 
-  function signOut() {
+  async function signOut() {
+    const s = loadSession();
+    if (s?.token) {
+      try {
+        await api("/v1/auth/logout", { method: "POST", token: s.token });
+      } catch {
+        // Local clear still happens if the kernel logout fails.
+      }
+    }
     clearSession();
     router.replace("/");
   }
@@ -354,7 +413,11 @@ export function AppShell({
         </div>
       </div>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        session={session}
+      />
     </div>
   );
 }

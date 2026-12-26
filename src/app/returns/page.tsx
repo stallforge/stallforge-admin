@@ -18,12 +18,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { api, loadSession } from "@/lib/api";
+import { api, hasAnyPerm, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
 
 type Ret = { id: string; order_id: string; reason: string; state: string };
 type Order = { id: string; state: string };
 
 export default function ReturnsPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
   const [rows, setRows] = useState<Ret[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderId, setOrderId] = useState("");
@@ -31,22 +33,46 @@ export default function ReturnsPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
+  const canRead = hasAnyPerm(session, ["returns:read", "returns:write"]);
+  const canWrite = hasPerm(session, "returns:write");
+  const canListOrders = hasPerm(session, "orders:read");
+
+  useEffect(() => {
+    const stored = loadSession();
+    if (!stored) {
+      setReady(true);
+      return;
+    }
+    void validateSession(stored).finally(() => {
+      setSession(loadSession() ?? stored);
+      setReady(true);
+    });
+  }, []);
+
   const refresh = useCallback(async () => {
     const s = loadSession();
     if (!s) return;
-    const [rets, ords] = await Promise.all([
-      api<{ returns: Ret[] }>("/v1/returns", { token: s.token }),
-      api<{ orders: Order[] }>("/v1/orders", { token: s.token }),
-    ]);
+    const rets = await api<{ returns: Ret[] }>("/v1/returns", { token: s.token });
     setRows(rets.returns);
-    const eligible = ords.orders.filter((o) => o.state === "Paid" || o.state === "Fulfilled");
-    setOrders(eligible);
-    if (!orderId && eligible[0]) setOrderId(eligible[0].id);
+    if (hasPerm(s, "orders:read")) {
+      try {
+        const ords = await api<{ orders: Order[] }>("/v1/orders", { token: s.token });
+        const eligible = ords.orders.filter((o) => o.state === "Paid" || o.state === "Fulfilled");
+        setOrders(eligible);
+        if (!orderId && eligible[0]) setOrderId(eligible[0].id);
+      } catch {
+        // A 403 from the orders list must not block Returns.
+        setOrders([]);
+      }
+    } else {
+      setOrders([]);
+    }
   }, [orderId]);
 
   useEffect(() => {
+    if (!ready || !canRead) return;
     void refresh().catch((e) => setErr(String(e.message ?? e)));
-  }, [refresh]);
+  }, [ready, canRead, refresh]);
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
@@ -88,41 +114,58 @@ export default function ReturnsPage() {
     },
     { key: "reason", header: "Reason", cell: (r) => r.reason },
     { key: "state", header: "State", cell: (r) => <StatusBadge>{r.state}</StatusBadge> },
-    {
-      key: "act",
-      header: "",
-      className: "text-right",
-      cell: (r) => (
-        <div className="flex justify-end gap-2">
-          {r.state === "Requested" ? (
-            <>
-              <Button type="button" size="sm" onClick={() => void act(r.id, "approve")}>
-                Approve
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void act(r.id, "reject")}
-              >
-                Reject
-              </Button>
-            </>
-          ) : null}
-          {r.state === "Approved" ? (
-            <Button type="button" size="sm" onClick={() => void act(r.id, "receive")}>
-              Receive
-            </Button>
-          ) : null}
-          {r.state === "Received" ? (
-            <Button type="button" size="sm" onClick={() => void act(r.id, "refund")}>
-              Refund
-            </Button>
-          ) : null}
-        </div>
-      ),
-    },
+    ...(canWrite
+      ? [
+          {
+            key: "act",
+            header: "",
+            className: "text-right",
+            cell: (r: Ret) => (
+              <div className="flex justify-end gap-2">
+                {r.state === "Requested" ? (
+                  <>
+                    <Button type="button" size="sm" onClick={() => void act(r.id, "approve")}>
+                      Approve
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void act(r.id, "reject")}
+                    >
+                      Reject
+                    </Button>
+                  </>
+                ) : null}
+                {r.state === "Approved" ? (
+                  <Button type="button" size="sm" onClick={() => void act(r.id, "receive")}>
+                    Receive
+                  </Button>
+                ) : null}
+                {r.state === "Received" ? (
+                  <Button type="button" size="sm" onClick={() => void act(r.id, "refund")}>
+                    Refund
+                  </Button>
+                ) : null}
+              </div>
+            ),
+          } satisfies Column<Ret>,
+        ]
+      : []),
   ];
+
+  if (ready && !canRead) {
+    return (
+      <AppShell
+        title="Returns"
+        subtitle="Full-order returns — approve → receive (restock) → refund"
+      >
+        <PageBody>
+          <Notice err="Forbidden. You do not have permission to open Returns." />
+        </PageBody>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -131,47 +174,65 @@ export default function ReturnsPage() {
     >
       <PageBody>
         <Notice err={err} msg={msg} />
-        <Card className="mb-6">
-          <CardContent>
-            <form onSubmit={onCreate}>
-              <FieldGroup className="flex flex-row flex-wrap items-end gap-3">
-                <Field className="min-w-[200px]">
-                  <FieldLabel>Order (Paid/Fulfilled)</FieldLabel>
-                  <Select
-                    value={orderId || undefined}
-                    onValueChange={setOrderId}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select order" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {orders.map((o) => (
-                          <SelectItem key={o.id} value={o.id}>
-                            {o.id} ({o.state})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field className="w-56">
-                  <FieldLabel htmlFor="reason">Reason</FieldLabel>
-                  <Input
-                    id="reason"
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    required
-                  />
-                </Field>
-                <Button type="submit" disabled={!orderId}>
-                  Request return
-                </Button>
-              </FieldGroup>
-            </form>
-          </CardContent>
-        </Card>
-        <DataTable columns={columns} rows={rows} empty="No returns" />
+        {ready && canRead ? (
+          <>
+            {canWrite ? (
+              <Card className="mb-6">
+                <CardContent>
+                  <form onSubmit={onCreate}>
+                    <FieldGroup className="flex flex-row flex-wrap items-end gap-3">
+                      <Field className="min-w-[200px]">
+                        <FieldLabel htmlFor={canListOrders ? undefined : "orderId"}>
+                          Order (Paid/Fulfilled)
+                        </FieldLabel>
+                        {canListOrders ? (
+                          <Select
+                            value={orderId || undefined}
+                            onValueChange={setOrderId}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue placeholder="Select order" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectGroup>
+                                {orders.map((o) => (
+                                  <SelectItem key={o.id} value={o.id}>
+                                    {o.id} ({o.state})
+                                  </SelectItem>
+                                ))}
+                              </SelectGroup>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Input
+                            id="orderId"
+                            value={orderId}
+                            onChange={(e) => setOrderId(e.target.value)}
+                            placeholder="Order id"
+                            required
+                          />
+                        )}
+                      </Field>
+                      <Field className="w-56">
+                        <FieldLabel htmlFor="reason">Reason</FieldLabel>
+                        <Input
+                          id="reason"
+                          value={reason}
+                          onChange={(e) => setReason(e.target.value)}
+                          required
+                        />
+                      </Field>
+                      <Button type="submit" disabled={!orderId}>
+                        Request return
+                      </Button>
+                    </FieldGroup>
+                  </form>
+                </CardContent>
+              </Card>
+            ) : null}
+            <DataTable columns={columns} rows={rows} empty="No returns" />
+          </>
+        ) : null}
       </PageBody>
     </AppShell>
   );

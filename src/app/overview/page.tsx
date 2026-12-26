@@ -12,7 +12,7 @@ import { PageBody } from "@/components/ui/PageBody";
 import { PipelineBar } from "@/components/ui/PipelineBar";
 import { StatTile } from "@/components/ui/StatTile";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { api, loadSession } from "@/lib/api";
+import { api, hasPerm, loadSession, validateSession } from "@/lib/api";
 import { money } from "@/lib/utils";
 
 type Catalog = {
@@ -27,14 +27,24 @@ export default function OverviewPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [err, setErr] = useState<string | null>(null);
 
+  const [canReadOrders, setCanReadOrders] = useState(false);
+
   const refresh = useCallback(async () => {
-    const s = loadSession();
-    if (!s) return;
+    const stored = loadSession();
+    if (!stored) return;
+    await validateSession(stored);
+    const s = loadSession() ?? stored;
+    const canOrders = hasPerm(s, "orders:read");
+    setCanReadOrders(canOrders);
     try {
       const cat = await api<Catalog>("/v1/catalog");
       setCatalog(cat);
-      const ord = await api<{ orders: Order[] }>("/v1/orders", { token: s.token });
-      setOrders(ord.orders);
+      if (canOrders) {
+        const ord = await api<{ orders: Order[] }>("/v1/orders", { token: s.token });
+        setOrders(ord.orders);
+      } else {
+        setOrders([]);
+      }
       setErr(null);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed to load");
@@ -85,22 +95,28 @@ export default function OverviewPage() {
     >
       <PageBody className="flex flex-col gap-4">
         <Notice err={err} />
-        <PipelineBar placed={placed} paid={paid} fulfilled={fulfilled} />
+        {canReadOrders ? (
+          <PipelineBar placed={placed} paid={paid} fulfilled={fulfilled} />
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatTile
-            label="Captured"
-            value={money(revenue)}
-            hint={`${fulfilled} fulfilled`}
-            emphasis
-            tone="accent"
-          />
-          <StatTile
-            label="Open tickets"
-            value={String(placed)}
-            hint="Placed, awaiting capture"
-            tone={placed > 0 ? "accent" : "default"}
-          />
-          <StatTile label="Paid, unpacked" value={String(paid)} hint="Ready to ship" />
+          {canReadOrders ? (
+            <>
+              <StatTile
+                label="Captured"
+                value={money(revenue)}
+                hint={`${fulfilled} fulfilled`}
+                emphasis
+                tone="accent"
+              />
+              <StatTile
+                label="Open tickets"
+                value={String(placed)}
+                hint="Placed, awaiting capture"
+                tone={placed > 0 ? "accent" : "default"}
+              />
+              <StatTile label="Paid, unpacked" value={String(paid)} hint="Ready to ship" />
+            </>
+          ) : null}
           <StatTile
             label="Catalog"
             value={String(catalog?.products.length ?? "—")}
@@ -108,22 +124,24 @@ export default function OverviewPage() {
           />
         </div>
 
-        <section className="flex flex-col gap-3">
-          <div className="flex items-end justify-between">
-            <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
-              Recent tickets
-            </h2>
-            <Button variant="link" asChild>
-              <Link href="/orders">All orders</Link>
-            </Button>
-          </div>
-          <DataTable
-            columns={columns}
-            rows={orders.slice(0, 9)}
-            empty="No tickets yet"
-            onRowClick={(r) => router.push(`/orders/${r.id}`)}
-          />
-        </section>
+        {canReadOrders ? (
+          <section className="flex flex-col gap-3">
+            <div className="flex items-end justify-between">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
+                Recent tickets
+              </h2>
+              <Button variant="link" asChild>
+                <Link href="/orders">All orders</Link>
+              </Button>
+            </div>
+            <DataTable
+              columns={columns}
+              rows={orders.slice(0, 9)}
+              empty="No tickets yet"
+              onRowClick={(r) => router.push(`/orders/${r.id}`)}
+            />
+          </section>
+        ) : null}
       </PageBody>
     </AppShell>
   );

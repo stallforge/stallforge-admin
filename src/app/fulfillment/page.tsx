@@ -9,18 +9,35 @@ import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
 import { StatTile } from "@/components/ui/StatTile";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { api, loadSession } from "@/lib/api";
+import { api, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
 import { money } from "@/lib/utils";
 
 type Order = { id: string; state: string; total_minor: number; location: string };
 
 export default function FulfillmentPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [shipping, setShipping] = useState<{ amount_minor: number; currency: string } | null>(
     null,
   );
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const canRead = hasPerm(session, "orders:read");
+  const canWrite = hasPerm(session, "orders:write");
+
+  useEffect(() => {
+    const stored = loadSession();
+    if (!stored) {
+      setReady(true);
+      return;
+    }
+    void validateSession(stored).finally(() => {
+      setSession(loadSession() ?? stored);
+      setReady(true);
+    });
+  }, []);
 
   const refresh = useCallback(async () => {
     const s = loadSession();
@@ -32,14 +49,15 @@ export default function FulfillmentPage() {
   }, []);
 
   useEffect(() => {
+    if (!ready || !canRead) return;
     void refresh().catch((e) => setErr(String(e.message ?? e)));
-  }, [refresh]);
+  }, [ready, canRead, refresh]);
 
   async function fulfill(id: string) {
-    const s = loadSession();
+    const s = loadSession() ?? session;
     if (!s) return;
     try {
-      if (s.principal === "owner") {
+      if (hasPerm(s, "fulfillment:approve")) {
         await api(`/v1/orders/${id}/fulfill/approve`, {
           method: "POST",
           token: s.token,
@@ -65,14 +83,29 @@ export default function FulfillmentPage() {
       className: "text-right",
       cell: (r) =>
         r.state === "Paid" ? (
-          <Button type="button" size="sm" onClick={() => void fulfill(r.id)}>
-            Pack & ship
-          </Button>
+          canWrite ? (
+            <Button type="button" size="sm" onClick={() => void fulfill(r.id)}>
+              Pack & ship
+            </Button>
+          ) : null
         ) : (
           <Badge variant="secondary">Shipped</Badge>
         ),
     },
   ];
+
+  if (ready && !canRead) {
+    return (
+      <AppShell
+        title="Fulfillment"
+        subtitle="Manual fulfillment provider — approve then create shipment"
+      >
+        <PageBody>
+          <Notice err="Forbidden. You do not have permission to open Fulfillment." />
+        </PageBody>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -81,22 +114,26 @@ export default function FulfillmentPage() {
     >
       <PageBody>
         <Notice err={err} msg={msg} />
-        <div className="grid gap-4 md:grid-cols-2">
-          <StatTile
-            label="Provider"
-            value="ful_manual"
-            hint="Create blocked until the ticket is approved"
-          />
-          <StatTile
-            label="Flat-rate quote"
-            value={
-              shipping ? money(shipping.amount_minor, shipping.currency) : "—"
-            }
-            hint="standard"
-            emphasis
-          />
-        </div>
-        <DataTable columns={columns} rows={orders} empty="No paid orders to fulfill" />
+        {ready && canRead ? (
+          <>
+            <div className="grid gap-4 md:grid-cols-2">
+              <StatTile
+                label="Provider"
+                value="ful_manual"
+                hint="Create blocked until the ticket is approved"
+              />
+              <StatTile
+                label="Flat-rate quote"
+                value={
+                  shipping ? money(shipping.amount_minor, shipping.currency) : "—"
+                }
+                hint="standard"
+                emphasis
+              />
+            </div>
+            <DataTable columns={columns} rows={orders} empty="No paid orders to fulfill" />
+          </>
+        ) : null}
       </PageBody>
     </AppShell>
   );

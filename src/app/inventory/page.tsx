@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { api, loadSession } from "@/lib/api";
+import { api, hasAnyPerm, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
 
 type Variant = { id: string; product_id: string; size: string; colour: string };
 type StockRow = {
@@ -28,6 +28,8 @@ type StockRow = {
 };
 
 export default function InventoryPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
   const [variants, setVariants] = useState<Variant[]>([]);
   const [stock, setStock] = useState<StockRow[]>([]);
   const [location, setLocation] = useState("store-1");
@@ -35,6 +37,21 @@ export default function InventoryPage() {
   const [qty, setQty] = useState("20");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const canRead = hasAnyPerm(session, ["stock:read", "stock:write"]);
+  const canWrite = hasPerm(session, "stock:write");
+
+  useEffect(() => {
+    const stored = loadSession();
+    if (!stored) {
+      setReady(true);
+      return;
+    }
+    void validateSession(stored).finally(() => {
+      setSession(loadSession() ?? stored);
+      setReady(true);
+    });
+  }, []);
 
   const refresh = useCallback(async () => {
     const s = loadSession();
@@ -55,8 +72,9 @@ export default function InventoryPage() {
   }, [variantId]);
 
   useEffect(() => {
+    if (!ready || !canRead) return;
     void refresh().catch((e) => setErr(String(e.message ?? e)));
-  }, [refresh]);
+  }, [ready, canRead, refresh]);
 
   async function onSet(e: FormEvent) {
     e.preventDefault();
@@ -106,26 +124,43 @@ export default function InventoryPage() {
       header: "Qty",
       cell: (r) => <span className="font-semibold tabular-nums">{r.qty}</span>,
     },
-    {
-      key: "act",
-      header: "",
-      className: "text-right",
-      cell: (r) => (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setLocation(r.location);
-            setVariantId(r.variant_id);
-            setQty(String(r.qty));
-          }}
-        >
-          Edit
-        </Button>
-      ),
-    },
+    ...(canWrite
+      ? [
+          {
+            key: "act",
+            header: "",
+            className: "text-right",
+            cell: (r: StockRow) => (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setLocation(r.location);
+                  setVariantId(r.variant_id);
+                  setQty(String(r.qty));
+                }}
+              >
+                Edit
+              </Button>
+            ),
+          } satisfies Column<StockRow>,
+        ]
+      : []),
   ];
+
+  if (ready && !canRead) {
+    return (
+      <AppShell
+        title="Inventory"
+        subtitle="Per-location stock — live GET /v1/stock + set quantities"
+      >
+        <PageBody>
+          <Notice err="Forbidden. You do not have permission to open Inventory." />
+        </PageBody>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -134,57 +169,65 @@ export default function InventoryPage() {
     >
       <PageBody>
         <Notice err={err} msg={msg} />
-        <Card className="mb-6">
-          <CardContent>
-            <form onSubmit={onSet}>
-              <FieldGroup className="flex flex-row flex-wrap items-end gap-3">
-                <Field className="w-40">
-                  <FieldLabel htmlFor="location">Location</FieldLabel>
-                  <Input
-                    id="location"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                  />
-                </Field>
-                <Field className="min-w-[200px]">
-                  <FieldLabel>Variant</FieldLabel>
-                  <Select
-                    value={variantId || undefined}
-                    onValueChange={setVariantId}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select variant" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {variants.map((v) => (
-                          <SelectItem key={v.id} value={v.id}>
-                            {v.id}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field className="w-28">
-                  <FieldLabel htmlFor="qty">Qty</FieldLabel>
-                  <Input
-                    id="qty"
-                    type="number"
-                    min={0}
-                    value={qty}
-                    onChange={(e) => setQty(e.target.value)}
-                  />
-                </Field>
-                <Button type="submit">Update stock</Button>
-                <Button type="button" variant="outline" onClick={() => void refresh()}>
-                  Refresh
-                </Button>
-              </FieldGroup>
-            </form>
-          </CardContent>
-        </Card>
-        <DataTable columns={columns} rows={stock} empty="No stock rows yet" />
+        {ready && canRead ? (
+          <>
+            <Card className="mb-6">
+              <CardContent>
+                <form onSubmit={onSet}>
+                  <FieldGroup className="flex flex-row flex-wrap items-end gap-3">
+                    {canWrite ? (
+                      <>
+                        <Field className="w-40">
+                          <FieldLabel htmlFor="location">Location</FieldLabel>
+                          <Input
+                            id="location"
+                            value={location}
+                            onChange={(e) => setLocation(e.target.value)}
+                          />
+                        </Field>
+                        <Field className="min-w-[200px]">
+                          <FieldLabel>Variant</FieldLabel>
+                          <Select
+                            value={variantId || undefined}
+                            onValueChange={setVariantId}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue placeholder="Select variant" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectGroup>
+                                {variants.map((v) => (
+                                  <SelectItem key={v.id} value={v.id}>
+                                    {v.id}
+                                  </SelectItem>
+                                ))}
+                              </SelectGroup>
+                            </SelectContent>
+                          </Select>
+                        </Field>
+                        <Field className="w-28">
+                          <FieldLabel htmlFor="qty">Qty</FieldLabel>
+                          <Input
+                            id="qty"
+                            type="number"
+                            min={0}
+                            value={qty}
+                            onChange={(e) => setQty(e.target.value)}
+                          />
+                        </Field>
+                        <Button type="submit">Update stock</Button>
+                      </>
+                    ) : null}
+                    <Button type="button" variant="outline" onClick={() => void refresh()}>
+                      Refresh
+                    </Button>
+                  </FieldGroup>
+                </form>
+              </CardContent>
+            </Card>
+            <DataTable columns={columns} rows={stock} empty="No stock rows yet" />
+          </>
+        ) : null}
       </PageBody>
     </AppShell>
   );

@@ -13,7 +13,7 @@ Medusa/Vendure ship admins that are hard to fully own; this app is a **separate 
 | Product CRUD | Add product + variant + stock |
 | Order detail | Lines, tax, pay / fulfill / cancel |
 | Payments / Fulfillment desks | Dedicated queues |
-| Settings | Health, OpenAPI, register user, persist |
+| Settings | Connection, Users, and Roles tabs |
 | Separate repo | `stallforge/stallforge-admin` |
 
 Still kernel-limited (not admin bugs): customers, returns, multi-warehouse stock GET, promotions, regions — need API first.
@@ -33,7 +33,7 @@ pnpm install
 pnpm dev --port 3001
 ```
 
-Open http://localhost:3001 — `owner@stallforge.dev` / `owner-change-me`.
+Open http://localhost:3001. Daily work uses a delegated account. Owner login (`owner@stallforge.dev` / `owner-change-me`) is break-glass recovery, not the everyday sign-in. Seeded demo also includes `user@stallforge.dev` / `user-change-me` on a fresh kernel. Role and user management live in Settings tabs (Connection, Users, Roles).
 
 ## Env
 

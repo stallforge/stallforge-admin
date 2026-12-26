@@ -16,7 +16,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/Notice";
 import { PageBody } from "@/components/ui/PageBody";
-import { api, loadSession } from "@/lib/api";
+import { api, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
 import { money } from "@/lib/utils";
 
 type Variant = {
@@ -29,6 +29,8 @@ type Variant = {
 type Product = { id: string; name: string };
 
 export default function ProductsPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -45,6 +47,21 @@ export default function ProductsPage() {
     qty: "10",
   });
 
+  const canRead = hasPerm(session, "catalog:read");
+  const canWrite = hasPerm(session, "catalog:write");
+
+  useEffect(() => {
+    const stored = loadSession();
+    if (!stored) {
+      setReady(true);
+      return;
+    }
+    void validateSession(stored).finally(() => {
+      setSession(loadSession() ?? stored);
+      setReady(true);
+    });
+  }, []);
+
   const refresh = useCallback(async () => {
     const cat = await api<{ products: Product[]; variants: Variant[] }>("/v1/catalog");
     setProducts(cat.products);
@@ -52,8 +69,9 @@ export default function ProductsPage() {
   }, []);
 
   useEffect(() => {
+    if (!ready || !canRead) return;
     void refresh().catch((e) => setErr(String(e.message ?? e)));
-  }, [refresh]);
+  }, [ready, canRead, refresh]);
 
   async function quickBuy(variantId: string) {
     const s = loadSession();
@@ -160,61 +178,80 @@ export default function ProductsPage() {
     },
   ];
 
+  if (ready && !canRead) {
+    return (
+      <AppShell
+        title="Products"
+        subtitle="Catalog variants — size × colour, pricing, quick checkout"
+      >
+        <PageBody>
+          <Notice err="Forbidden. You do not have permission to open Products." />
+        </PageBody>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell
       title="Products"
       subtitle="Catalog variants — size × colour, pricing, quick checkout"
       actions={
-        <Button type="button" onClick={() => setShowAdd((v) => !v)}>
-          <Plus data-icon="inline-start" />
-          Add product
-        </Button>
+        canWrite ? (
+          <Button type="button" onClick={() => setShowAdd((v) => !v)}>
+            <Plus data-icon="inline-start" />
+            Add product
+          </Button>
+        ) : undefined
       }
     >
       <PageBody>
         <Notice err={err} msg={msg} />
-        {showAdd ? (
-          <Card className="mb-6">
-            <CardHeader>
-              <CardTitle>New product</CardTitle>
-            </CardHeader>
-            <form onSubmit={onCreate}>
-              <CardContent>
-                <FieldGroup className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
-                  {(
-                    [
-                      ["id", "Product id"],
-                      ["name", "Name"],
-                      ["variant_id", "Variant id"],
-                      ["size", "Size"],
-                      ["colour", "Colour"],
-                      ["price_minor", "Price (minor)"],
-                      ["location", "Location"],
-                      ["qty", "Initial qty"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <Field key={key}>
-                      <FieldLabel htmlFor={key}>{label}</FieldLabel>
-                      <Input
-                        id={key}
-                        value={form[key]}
-                        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                        required={key === "id" || key === "name"}
-                      />
-                    </Field>
-                  ))}
-                </FieldGroup>
-              </CardContent>
-              <CardFooter className="gap-2">
-                <Button type="submit">Create</Button>
-                <Button variant="ghost" type="button" onClick={() => setShowAdd(false)}>
-                  Cancel
-                </Button>
-              </CardFooter>
-            </form>
-          </Card>
+        {ready && canRead ? (
+          <>
+            {showAdd && canWrite ? (
+              <Card className="mb-6">
+                <CardHeader>
+                  <CardTitle>New product</CardTitle>
+                </CardHeader>
+                <form onSubmit={onCreate}>
+                  <CardContent>
+                    <FieldGroup className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
+                      {(
+                        [
+                          ["id", "Product id"],
+                          ["name", "Name"],
+                          ["variant_id", "Variant id"],
+                          ["size", "Size"],
+                          ["colour", "Colour"],
+                          ["price_minor", "Price (minor)"],
+                          ["location", "Location"],
+                          ["qty", "Initial qty"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <Field key={key}>
+                          <FieldLabel htmlFor={key}>{label}</FieldLabel>
+                          <Input
+                            id={key}
+                            value={form[key]}
+                            onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                            required={key === "id" || key === "name"}
+                          />
+                        </Field>
+                      ))}
+                    </FieldGroup>
+                  </CardContent>
+                  <CardFooter className="gap-2">
+                    <Button type="submit">Create</Button>
+                    <Button variant="ghost" type="button" onClick={() => setShowAdd(false)}>
+                      Cancel
+                    </Button>
+                  </CardFooter>
+                </form>
+              </Card>
+            ) : null}
+            <DataTable columns={columns} rows={rows} empty="No variants in catalog" />
+          </>
         ) : null}
-        <DataTable columns={columns} rows={rows} empty="No variants in catalog" />
       </PageBody>
     </AppShell>
   );

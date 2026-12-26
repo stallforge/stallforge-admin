@@ -74,7 +74,14 @@ export default function LoginPage() {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      saveSession(res);
+      saveSession({
+        token: res.token,
+        email: res.email,
+        principal: res.principal,
+        permissions: Array.isArray(res.permissions) ? res.permissions : [],
+        ...(res.role ? { role: res.role } : {}),
+        ...(res.user_id ? { user_id: res.user_id } : {}),
+      });
       router.push("/overview");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
@@ -105,7 +112,7 @@ export default function LoginPage() {
                 <span className="text-[15px] font-semibold">StallForge</span>
               </span>
               <span className="inline-flex items-center rounded-full border border-[var(--admin-border)] bg-[var(--admin-card)] px-3 py-1 font-mono text-[11px] font-semibold text-[var(--admin-ink-2)]">
-                Staff Console
+                Operator console
               </span>
             </div>
             <div className="flex flex-col gap-3 pt-2">
@@ -132,10 +139,11 @@ export default function LoginPage() {
               Operator Access
             </span>
             <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.03em] lg:text-[32px]">
-              Staff sign in
+              Operator sign in
             </h1>
             <p className="text-[14px] leading-[1.5] text-[var(--admin-muted)]">
-              Sign in with a staff email and password. Sessions stay local to this browser.
+              Sign in with an operator email and password. Daily work uses a delegated
+              account; owner login is recovery. Sessions stay local to this browser.
             </p>
           </div>
           <form className="flex flex-col gap-5" onSubmit={onSubmit} noValidate>
