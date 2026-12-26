@@ -17,7 +17,7 @@ import { PageBody } from "@/components/ui/PageBody";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { api, loadSession } from "@/lib/api";
+import { api, hasPerm, loadSession, validateSession, type Session } from "@/lib/api";
 import { money } from "@/lib/utils";
 
 type Order = {
@@ -31,10 +31,27 @@ type Order = {
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
   const [tax, setTax] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const canRead = hasPerm(session, "orders:read");
+  const canWrite = hasPerm(session, "orders:write");
+
+  useEffect(() => {
+    const stored = loadSession();
+    if (!stored) {
+      setReady(true);
+      return;
+    }
+    void validateSession(stored).finally(() => {
+      setSession(loadSession() ?? stored);
+      setReady(true);
+    });
+  }, []);
 
   const refresh = useCallback(async () => {
     const s = loadSession();
@@ -52,8 +69,9 @@ export default function OrderDetailPage() {
   }, [id]);
 
   useEffect(() => {
+    if (!ready || !canRead) return;
     void refresh().catch((e) => setErr(String(e.message ?? e)));
-  }, [refresh]);
+  }, [ready, canRead, refresh]);
 
   async function run(label: string, fn: () => Promise<void>) {
     setErr(null);
@@ -66,7 +84,24 @@ export default function OrderDetailPage() {
     }
   }
 
-  const s = loadSession();
+  if (ready && !canRead) {
+    return (
+      <AppShell
+        title="Order"
+        subtitle="Payment · tax · fulfillment · cancel"
+        actions={
+          <Button type="button" variant="ghost" onClick={() => router.push("/orders")}>
+            <ArrowLeft data-icon="inline-start" />
+            Back
+          </Button>
+        }
+      >
+        <PageBody>
+          <Notice err="Forbidden. You do not have permission to open Orders." />
+        </PageBody>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -81,7 +116,7 @@ export default function OrderDetailPage() {
     >
       <PageBody>
         <Notice err={err} msg={msg} />
-        {!order ? (
+        {!ready || !canRead ? null : !order ? (
           <div className="flex flex-col gap-3">
             <Skeleton className="h-8 w-48" />
             <Skeleton className="h-40 w-full" />
@@ -128,70 +163,79 @@ export default function OrderDetailPage() {
               <CardHeader>
                 <CardTitle>Actions</CardTitle>
                 <CardDescription>
-                  Manual payment/fulfillment require owner approve when using Manual providers.
+                  Manual payment/fulfillment require approve keys when using Manual providers.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-2">
-                <Button
-                  type="button"
-                  onClick={() =>
-                    void run("Payment captured", async () => {
-                      if (!s) return;
-                      const init = await api<{ session_id: string }>(
-                        `/v1/orders/${id}/pay/initiate`,
-                        { method: "POST", token: s.token },
-                      );
-                      if (s.principal === "owner") {
-                        await api(`/v1/payments/${init.session_id}/approve`, {
+                {canWrite ? (
+                  <Button
+                    type="button"
+                    onClick={() =>
+                      void run("Payment captured", async () => {
+                        const s = loadSession() ?? session;
+                        if (!s) return;
+                        const init = await api<{ session_id: string }>(
+                          `/v1/orders/${id}/pay/initiate`,
+                          { method: "POST", token: s.token },
+                        );
+                        if (hasPerm(s, "payments:approve")) {
+                          await api(`/v1/payments/${init.session_id}/approve`, {
+                            method: "POST",
+                            token: s.token,
+                          });
+                        }
+                        await api(`/v1/orders/${id}/pay/capture`, {
                           method: "POST",
                           token: s.token,
                         });
-                      }
-                      await api(`/v1/orders/${id}/pay/capture`, {
-                        method: "POST",
-                        token: s.token,
-                      });
-                    })
-                  }
-                >
-                  Initiate + capture payment
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() =>
-                    void run("Fulfilled", async () => {
-                      if (!s) return;
-                      if (s.principal === "owner") {
-                        await api(`/v1/orders/${id}/fulfill/approve`, {
+                      })
+                    }
+                  >
+                    Initiate + capture payment
+                  </Button>
+                ) : null}
+                {canWrite ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      void run("Fulfilled", async () => {
+                        const s = loadSession() ?? session;
+                        if (!s) return;
+                        if (hasPerm(s, "fulfillment:approve")) {
+                          await api(`/v1/orders/${id}/fulfill/approve`, {
+                            method: "POST",
+                            token: s.token,
+                          });
+                        }
+                        await api(`/v1/orders/${id}/fulfill`, {
                           method: "POST",
                           token: s.token,
                         });
-                      }
-                      await api(`/v1/orders/${id}/fulfill`, {
-                        method: "POST",
-                        token: s.token,
-                      });
-                    })
-                  }
-                >
-                  Approve + fulfill
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={() =>
-                    void run("Cancelled", async () => {
-                      if (!s) return;
-                      await api(`/v1/orders/${id}/cancel`, {
-                        method: "POST",
-                        token: s.token,
-                      });
-                    })
-                  }
-                >
-                  Cancel order
-                </Button>
+                      })
+                    }
+                  >
+                    Approve + fulfill
+                  </Button>
+                ) : null}
+                {canWrite ? (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={() =>
+                      void run("Cancelled", async () => {
+                        const s = loadSession() ?? session;
+                        if (!s) return;
+                        await api(`/v1/orders/${id}/cancel`, {
+                          method: "POST",
+                          token: s.token,
+                        });
+                      })
+                    }
+                  >
+                    Cancel order
+                  </Button>
+                ) : null}
               </CardContent>
             </Card>
           </div>
