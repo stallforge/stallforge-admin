@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import {
@@ -260,6 +260,7 @@ export default function SettingsPage() {
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [draftRole, setDraftRole] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [activePreset, setActivePreset] = useState<AdminPreset>("precision");
@@ -448,7 +449,7 @@ export default function SettingsPage() {
   async function loadPlugin(e: FormEvent) {
     e.preventDefault();
     const s = loadSession();
-    if (!s || busy) return;
+    if (!s || busyRef.current) return;
     const filename = jailedPluginFilename(pluginFilename);
     if (!filename) {
       setMsg(null);
@@ -457,6 +458,7 @@ export default function SettingsPage() {
       );
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     try {
       const out = await api<{ id?: unknown; version?: unknown; kind?: unknown }>(
@@ -483,13 +485,14 @@ export default function SettingsPage() {
         `Plugin was not loaded. ${apiErr}. Check the filename, then try again.`,
       );
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function confirmUpgrade() {
     const s = loadSession();
-    if (!s || !upgradePlugin || busy) return;
+    if (!s || !upgradePlugin || busyRef.current) return;
     const filename = jailedPluginFilename(upgradeFilename);
     if (!filename) {
       setMsg(null);
@@ -504,6 +507,7 @@ export default function SettingsPage() {
       return;
     }
     const previousId = upgradePlugin.id;
+    busyRef.current = true;
     setBusy(true);
     try {
       const out = await api<{ id?: unknown; version?: unknown }>(
@@ -536,15 +540,17 @@ export default function SettingsPage() {
         setPluginsError(true);
       }
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function confirmUnload() {
     const s = loadSession();
-    if (!s || !unloadPlugin || busy) return;
+    if (!s || !unloadPlugin || busyRef.current) return;
     const id = unloadPlugin.id;
     const kind = pluginCell(unloadPlugin.kind);
+    busyRef.current = true;
     setBusy(true);
     try {
       await api(`/v1/plugins/${encodeURIComponent(id)}/unload`, {
@@ -567,6 +573,7 @@ export default function SettingsPage() {
         `Plugin was not unloaded. ${apiErr}. Tax, payment, and fulfillment slots cannot stay empty.`,
       );
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
