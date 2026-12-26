@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Plus, ShoppingBag } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,8 @@ export default function ProductsPage() {
     location: "store-1",
     qty: "10",
   });
+  const checkoutKeys = useRef<Record<string, string>>({});
+  const [checkingOut, setCheckingOut] = useState<string | null>(null);
 
   const canRead = hasPerm(session, "catalog:read") || hasPerm(session, "catalog:write");
   const canWrite = hasPerm(session, "catalog:write");
@@ -76,22 +78,29 @@ export default function ProductsPage() {
 
   async function quickBuy(variantId: string) {
     const s = loadSession();
-    if (!s) return;
+    if (!s || checkingOut) return;
+    if (!checkoutKeys.current[variantId]) {
+      checkoutKeys.current[variantId] = `checkout-${crypto.randomUUID()}`;
+    }
+    setCheckingOut(variantId);
     try {
       const o = await api<{ id: string }>("/v1/checkout", {
         method: "POST",
         token: s.token,
-        headers: { "Idempotency-Key": `checkout-${crypto.randomUUID()}` },
+        headers: { "Idempotency-Key": checkoutKeys.current[variantId] },
         body: JSON.stringify({
           location: "store-1",
           variant_id: variantId,
           qty: 1,
         }),
       });
+      delete checkoutKeys.current[variantId];
       setMsg(`Placed ${o.id}`);
       setErr(null);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "checkout failed");
+    } finally {
+      setCheckingOut(null);
     }
   }
 
@@ -169,13 +178,14 @@ export default function ProductsPage() {
             type="button"
             variant="outline"
             size="sm"
+            disabled={checkingOut !== null}
             onClick={(e) => {
               e.stopPropagation();
               void quickBuy(r.id);
             }}
           >
             <ShoppingBag data-icon="inline-start" />
-            Checkout
+            {checkingOut === r.id ? "Placing…" : "Checkout"}
           </Button>
         ) : null,
     },
