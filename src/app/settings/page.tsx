@@ -1452,7 +1452,7 @@ export default function SettingsPage() {
         <AlertDialog
           open={upgradePlugin !== null}
           onOpenChange={(open) => {
-            if (!open) {
+            if (!open && !busy && !busyRef.current) {
               setUpgradePlugin(null);
               setUpgradeFilename("");
             }
@@ -1494,7 +1494,7 @@ export default function SettingsPage() {
         <AlertDialog
           open={unloadPlugin !== null}
           onOpenChange={(open) => {
-            if (!open) setUnloadPlugin(null);
+            if (!open && !busy && !busyRef.current) setUnloadPlugin(null);
           }}
         >
           <AlertDialogContent>
