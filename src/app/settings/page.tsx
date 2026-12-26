@@ -141,6 +141,41 @@ function sortPluginRows(rows: PluginRow[]): PluginRow[] {
   });
 }
 
+const PLUGIN_JAIL_ERR = "plugin filename must be a local .wasm name";
+
+function jailedPluginFilename(raw: string): string | null {
+  const filename = raw.trim();
+  if (
+    !filename ||
+    filename.includes("..") ||
+    filename.includes("/") ||
+    filename.includes("\\") ||
+    !filename.endsWith(".wasm")
+  ) {
+    return null;
+  }
+  return filename;
+}
+
+function pluginMutField(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function loadedPluginNotice(
+  out: { id?: unknown; version?: unknown; kind?: unknown },
+  rows: PluginRow[],
+  filename: string,
+  kind: string,
+): string {
+  const fallback =
+    rows.find((row) => row.id === pluginMutField(out.id)) ??
+    rows.find((row) => row.kind === (pluginMutField(out.kind) ?? kind)) ??
+    rows.find((row) => typeof row.id === "string" && filename.startsWith(row.id));
+  const id = pluginMutField(out.id) ?? fallback?.id ?? "—";
+  const version = pluginMutField(out.version) ?? fallback?.version ?? "—";
+  return `Loaded ${id} ${version}.`;
+}
+
 const PERMISSION_GROUPS: { title: string; keys: string[] }[] = [
   {
     title: "Catalog and stock",
@@ -208,6 +243,8 @@ export default function SettingsPage() {
   const [plugins, setPlugins] = useState<PluginRow[]>([]);
   const [pluginsLoading, setPluginsLoading] = useState(false);
   const [pluginsError, setPluginsError] = useState(false);
+  const [pluginFilename, setPluginFilename] = useState("");
+  const [pluginKind, setPluginKind] = useState("tax");
   const [catalog, setCatalog] = useState<string[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [draftRole, setDraftRole] = useState<Record<string, string>>({});
@@ -382,6 +419,56 @@ export default function SettingsPage() {
       cancelled = true;
     };
   }, [ready, session, canPlugins, tab]);
+
+  async function refreshPlugins(token: string): Promise<PluginRow[]> {
+    const body = await api<unknown>("/v1/plugins", { token });
+    const rows = pluginRowsFromBody(body);
+    setPlugins(rows);
+    setPluginsError(false);
+    return rows;
+  }
+
+  async function loadPlugin(e: FormEvent) {
+    e.preventDefault();
+    const s = loadSession();
+    if (!s || busy) return;
+    const filename = jailedPluginFilename(pluginFilename);
+    if (!filename) {
+      setMsg(null);
+      setErr(
+        `Plugin was not loaded. ${PLUGIN_JAIL_ERR}. Check the filename, then try again.`,
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      const out = await api<{ id?: unknown; version?: unknown; kind?: unknown }>(
+        "/v1/plugins",
+        {
+          method: "POST",
+          token: s.token,
+          body: JSON.stringify({ filename, kind: pluginKind }),
+        },
+      );
+      setPluginFilename("");
+      try {
+        const rows = await refreshPlugins(s.token);
+        setMsg(loadedPluginNotice(out, rows, filename, pluginKind));
+        setErr(null);
+      } catch {
+        setPluginsError(true);
+        setErr(PLUGIN_LIST_LOAD_ERR);
+      }
+    } catch (err) {
+      const apiErr = err instanceof Error ? err.message : "load failed";
+      setMsg(null);
+      setErr(
+        `Plugin was not loaded. ${apiErr}. Check the filename, then try again.`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function selectPreset(preset: AdminPreset) {
     applyPreset(preset);
@@ -1043,11 +1130,62 @@ export default function SettingsPage() {
                     Loading plugins…
                   </p>
                 ) : pluginsError ? null : (
-                  <DataTable
-                    columns={pluginColumns}
-                    rows={plugins}
-                    empty="No plugins listed"
-                  />
+                  <>
+                    <DataTable
+                      columns={pluginColumns}
+                      rows={plugins}
+                      empty="No plugins listed"
+                    />
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Load plugin</CardTitle>
+                        <CardDescription>
+                          Enter the .wasm filename already on the kernel plugin
+                          directory. This screen does not store the file.
+                        </CardDescription>
+                      </CardHeader>
+                      <form onSubmit={(e) => void loadPlugin(e)}>
+                        <CardContent>
+                          <FieldGroup>
+                            <Field>
+                              <FieldLabel htmlFor="plugin-filename">Filename</FieldLabel>
+                              <Input
+                                id="plugin-filename"
+                                value={pluginFilename}
+                                onChange={(e) => setPluginFilename(e.target.value)}
+                                placeholder="tax-percent.wasm"
+                                autoComplete="off"
+                                required
+                                className="overflow-x-auto font-mono text-xs"
+                              />
+                            </Field>
+                            <Field>
+                              <FieldLabel>Kind</FieldLabel>
+                              <Select value={pluginKind} onValueChange={setPluginKind}>
+                                <SelectTrigger className="w-full">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectGroup>
+                                    <SelectItem value="tax">tax</SelectItem>
+                                    <SelectItem value="payment">payment</SelectItem>
+                                    <SelectItem value="fulfillment">
+                                      fulfillment
+                                    </SelectItem>
+                                  </SelectGroup>
+                                </SelectContent>
+                              </Select>
+                            </Field>
+                          </FieldGroup>
+                        </CardContent>
+                        <CardFooter>
+                          <Button type="submit" disabled={busy}>
+                            Load plugin
+                          </Button>
+                        </CardFooter>
+                      </form>
+                    </Card>
+                  </>
                 )}
               </TabsContent>
             ) : null}
